@@ -1,0 +1,42 @@
+/*
+ * A menu that is a bottom sheet on the phone (DESIGN components.bottom-sheet):
+ * still the same menu, with its keys and its place in the page. Radix places the
+ * box around it by inline styles, so only !important moves it to the foot of the screen.
+ */
+@media (width < 600px) {
+  [data-radix-popper-content-wrapper]:has(> .sheet) {
+    inset: auto 0 0 !important;
+    min-width: 0 !important;
+    transform: none !important;
+  }
+
+  .sheet[role='menu'] {
+    border-radius: var(--round-panel) var(--round-panel) 0 0;
+    /* The scrim is the sheet's own shadow: a press on it is a press beside the menu. */
+    box-shadow: 0 0 0 100vmax var(--scrim);
+    max-height: 80dvh;
+    padding: var(--space-10) var(--space-12) max(var(--spacing-5), env(safe-area-inset-bottom));
+  }
+
+  .sheet::before {
+    background: var(--button-fill-hover);
+    border-radius: var(--round-full);
+    content: '';
+    display: block;
+    height: 4px;
+    margin: 0 auto var(--space-10);
+    width: 38px;
+  }
+
+  .sheet [role='menuitemradio'] {
+    font-size: var(--text-row);
+    gap: var(--space-12);
+    max-width: none;
+    min-height: 48px;
+  }
+
+  /* A touch highlights nothing, so the current choice has its own tint. */
+  .sheet [role='menuitemradio'][aria-checked='true']:not([data-highlighted]) {
+    background: var(--accent-soft);
+  }
+}

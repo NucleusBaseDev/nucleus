@@ -15,7 +15,7 @@ const meta = {
   argTypes: { children: { control: false }, headingRef: { control: false } },
   args: { title: 'Statuses and types' },
   render: (args) => (
-    <AppFrame rail={null} account={null} navigation={() => null}>
+    <AppFrame rail={null} navigation={() => null}>
       <ScreenHeader title="Settings" tile={false} area />
       <TopBarContext.Provider value={null}><AreaHeading {...args} /></TopBarContext.Provider>
       <p>The screen’s content</p>

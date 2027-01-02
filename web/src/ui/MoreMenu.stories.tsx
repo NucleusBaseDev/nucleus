@@ -27,6 +27,18 @@ export const Open: Story = {
   },
 }
 
+/** A heading over some of them, as on the phone's issue. */
+export const WithHeading: Story = {
+  args: {
+    actions: [
+      { label: 'Edit', run: fn(), testId: 'edit' },
+      { label: 'Previous issue', heading: '1 of 42', run: fn(), reason: 'This is the first issue.', testId: 'previous' },
+      { label: 'Next issue', run: fn(), testId: 'next' },
+    ],
+  },
+  play: Open.play,
+}
+
 /** Actions that say why they do nothing now, and a choice. */
 export const WithChoice: Story = {
   args: {

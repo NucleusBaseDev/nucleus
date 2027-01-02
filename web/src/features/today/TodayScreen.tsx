@@ -9,9 +9,12 @@ import { useReturnToPlace } from '../../ui/contentBox'
 import { localToday } from '../../ui/dates'
 import { DateText } from '../../ui/DateText'
 import { CheckIcon } from '../../ui/icons'
+import { MoreMenu } from '../../ui/MoreMenu'
 import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
 import { Switch } from '../../ui/Switch'
+import { useFieldStays } from '../../ui/useFieldStays'
+import { useIsPhone } from '../../ui/useIsPhone'
 import { summaryWords } from './summaryWords'
 import { TodayAdd } from './TodayAdd'
 import { TodayGroups } from './TodayGroups'
@@ -40,12 +43,15 @@ function TodayVisit() {
 function TodayScreen({ place: { before, remember } }: { place: ReturnType<typeof useTodayPlace> }) {
   const { orgId, ws, todayAll: all = false, setTodayAll } = useKbContext()
   const issues = useIssues()
+  const phone = useIsPhone()
+  const draft = useState('')
+  const hasField = useFieldStays(phone, !!draft[0].trim())
   const [folded, setFolded] = useState<string[]>(before?.folded ?? [])
   const [focusWorkspace, setFocusWorkspace] = useState(ws.id)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const input = useRef<HTMLInputElement>(null)
   useScreenTitle('Today')
-  useCommands({ 'list.add': () => { input.current?.focus(); return !!input.current } })
+  useCommands({ 'list.add': hasField && (() => { input.current?.focus(); return !!input.current }) })
   useEffect(() => issues.onEvent((e) => {
     if (e.orgId === orgId && e.kind === 'rejected' && !e.create) setErrors((prev) => ({ ...prev, [e.id]: `Couldn’t change ${e.title || 'the issue'}. ${e.message}` }))
   }), [issues, orgId])
@@ -70,14 +76,20 @@ function TodayScreen({ place: { before, remember } }: { place: ReturnType<typeof
   const due = groups.due.length + unsaved.length
   const overdue = groups.due.filter(({ issue }) => !!issue.dueDate && issue.dueDate < today).length
   const clear = !!query.data && !due && !groups.needsYou.count
+  const widen = (on: boolean) => { remember({ all: on }); setTodayAll?.(on) }
   return (
     <section className={styles.today} data-testid="today">
       <span className={styles.watermark} data-testid="today-watermark" aria-hidden="true" />
       <ScreenHeader title="Today" summary={query.data && <Summary page={query.data} words={summaryWords(due, overdue)} />} summaryTestId="today-date" focus="once">
-        <Switch checked={all} aria-label="All workspaces" onChange={(on) => { remember({ all: on }); setTodayAll?.(on) }}>All<span className={styles.scopeRest}> workspaces</span></Switch>
-        {(targets.first || targets.undecided) && <Button kind="main" className={styles.newIssue} onClick={() => input.current?.focus()}>New issue</Button>}
+        {phone ? <MoreMenu actions={[{ label: 'All workspaces', checked: all, run: () => widen(!all), testId: 'today-all' }]} testId="today-more" /> : (
+          <>
+            <Switch checked={all} onChange={widen}>All workspaces</Switch>
+            {(targets.first || targets.undecided) && <Button kind="main" onClick={() => input.current?.focus()}>New issue</Button>}
+          </>
+        )}
       </ScreenHeader>
-      <TodayAdd targets={targets} today={query.data?.today} input={input} />
+      {/* The phone has + in its tab bar. */}
+      {hasField && <TodayAdd targets={targets} draft={draft} today={query.data?.today} input={input} />}
       {query.isPending && <p>Loading today’s issues…</p>}
       {query.isError && <p role="alert">Could not load today’s issues. <Button kind="quiet" size="small" onClick={() => void query.refetch()}>Try again</Button></p>}
       {clear && (

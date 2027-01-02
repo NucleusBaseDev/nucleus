@@ -1,4 +1,4 @@
-/* The attributes: rows in the sidebar, chips on a phone. */
+/* The attributes: rows in the sidebar, on the phone in a sheet. */
 .attrs {
   display: flex;
   flex-direction: column;
@@ -126,63 +126,8 @@
   white-space: nowrap;
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .attr {
     min-height: var(--spacing-touch-min);
   }
-}
-
-/* Phone: attributes become a sideways row of 44 px chips. */
-.chips {
-  display: flex;
-  gap: var(--space-6);
-  margin: var(--space-14) calc(var(--spacing-phone-margin) * -1) 0;
-  overflow-x: auto;
-  padding: var(--space-2) var(--spacing-phone-margin);
-  white-space: nowrap;
-}
-
-/* With the empty fields open, all of them in view. */
-.chips[data-wraps] {
-  flex-wrap: wrap;
-}
-
-.scrollCue {
-  color: var(--muted);
-  font-size: var(--text-meta);
-  line-height: 16px;
-  margin: 0;
-  text-align: right;
-  visibility: hidden;
-}
-
-.scrollCue[data-visible] {
-  visibility: visible;
-}
-
-.chip {
-  align-items: center;
-  background: var(--control-surface, var(--box));
-  border: 0;
-  border-radius: var(--round-full);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
-  color: var(--ink-2);
-  display: inline-flex;
-  flex: none;
-  font: inherit;
-  font-size: var(--text-meta);
-  font-weight: var(--weight-strong);
-  gap: var(--space-6);
-  min-height: var(--spacing-touch-min);
-  padding: 0 var(--space-14) 0 var(--space-10);
-}
-
-button.chip {
-  cursor: pointer;
-}
-
-.belowChips {
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--spacing-2);
 }

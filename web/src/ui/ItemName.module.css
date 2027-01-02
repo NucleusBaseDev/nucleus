@@ -19,7 +19,7 @@
   white-space: nowrap;
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .name {
     min-height: var(--spacing-touch-min);
   }

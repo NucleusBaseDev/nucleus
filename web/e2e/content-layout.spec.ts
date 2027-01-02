@@ -28,6 +28,7 @@ routedTest('cold page load centers the branded loader in the content box', async
 })
 
 test('panels can be hidden independently without losing an edit', async ({ page }) => {
+  test.skip(isPhone(page), 'the phone has no panels to hide')
   const org = await firstOrg(page.request)
   const id = await createPage(page.request, org, { name: uniq('A').padEnd(50, 'A') })
   await page.goto(`/o/${org.orgId}/page/${id}`)
@@ -37,11 +38,9 @@ test('panels can be hidden independently without losing an edit', async ({ page 
   const side = page.getByRole('button', { name: 'Hide side panel' })
   await side.click()
   await expect(page.getByRole('button', { name: 'Show side panel' })).toBeVisible()
-  if (!isPhone(page)) {
-    await page.getByRole('button', { name: 'Hide navigation' }).click()
-    await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
-    await page.getByRole('button', { name: 'Show navigation' }).click()
-  }
+  await page.getByRole('button', { name: 'Hide navigation' }).click()
+  await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show navigation' }).click()
   await page.getByRole('button', { name: 'Show side panel' }).click()
   await expect(editor).toContainText('unsaved panel text')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -130,55 +129,52 @@ test('hidden panels stay hidden across items, J and K, and reloads', async ({ pa
   await page.goto(`/o/${org.orgId}/p/${project.keyPrefix}`)
   await page.getByTestId('issue-row').first().getByRole('link').click()
   await expect(page.getByTestId('issue-status')).toBeVisible()
+  // A phone has the fields in a sheet and the backlinks under the text: nothing to hide.
+  if (isPhone(page)) {
+    await expect(page.getByTestId('side-panel-toggle')).toHaveCount(0)
+    await page.goto(`/o/${org.orgId}/page/${pid}`)
+    await expect(page.getByTestId('backlinks')).toBeVisible()
+    await expect(page.getByTestId('side-panel-toggle')).toHaveCount(0)
+    return
+  }
   const show = page.getByRole('button', { name: 'Show side panel' })
   await page.getByRole('button', { name: 'Hide side panel' }).click()
-  // On the phone the status stays, over the title.
-  if (isPhone(page)) {
-    await expect(page.getByTestId('issue-priority')).toHaveCount(0)
-    await expect(page.getByTestId('issue-status')).toBeVisible()
-  } else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
+  await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
 
   const before = await page.getByTestId('issue-title').textContent()
   await page.getByRole('button', { name: 'Next issue' }).click()
   await expect(page.getByTestId('issue-title')).not.toHaveText(before!)
   await expect(show).toBeVisible()
-  if (!isPhone(page)) {
-    await page.keyboard.press('k')
-    await expect(page.getByTestId('issue-title')).toHaveText(before!)
-    await expect(show).toBeVisible()
-    await page.keyboard.press(']')
-    await expect(page.getByTestId('issue-status')).toBeVisible()
-    await page.keyboard.press(']')
-    await expect(show).toBeVisible()
-    // The status shortcut opens the pane its control lives in.
-    await page.keyboard.press('s')
-    await expect(page.getByTestId('status-menu')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('status-menu')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Hide side panel' }).click()
-    await page.getByRole('button', { name: 'Hide navigation' }).click()
-  }
+  await page.keyboard.press('k')
+  await expect(page.getByTestId('issue-title')).toHaveText(before!)
+  await expect(show).toBeVisible()
+  await page.keyboard.press(']')
+  await expect(page.getByTestId('issue-status')).toBeVisible()
+  await page.keyboard.press(']')
+  await expect(show).toBeVisible()
+  // The status shortcut opens the pane its control lives in.
+  await page.keyboard.press('s')
+  await expect(page.getByTestId('status-menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('status-menu')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await page.getByRole('button', { name: 'Hide navigation' }).click()
   await page.reload()
   await expect(show).toBeVisible()
-  if (isPhone(page)) {
-    await expect(page.getByTestId('issue-priority')).toHaveCount(0)
-    await expect(page.getByTestId('issue-status')).toBeVisible()
-  } else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
+  await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
   await page.goto(`/o/${org.orgId}/page/${pid}`)
   await expect(show).toBeVisible()
   await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')
-  if (!isPhone(page)) await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
 
   // Asking for History opens the pane, and that is remembered too.
   await (await itemAction(page, 'history-toggle')).click()
   await expect(page.getByRole('button', { name: 'Hide side panel' })).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('backlinks')).toBeVisible()
-  if (!isPhone(page)) {
-    await page.getByRole('button', { name: 'Show navigation' }).click()
-    await page.reload()
-    await expect(page.getByRole('button', { name: 'Hide navigation' })).toBeVisible()
-  }
+  await page.getByRole('button', { name: 'Show navigation' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Hide navigation' })).toBeVisible()
 })
 
 test('short content does not scroll and project branding preserves the navigation toggle', async ({ page }) => {
@@ -427,7 +423,7 @@ test('pane transitions reverse and respect reduced motion', async ({ page }) => 
   const org = await firstOrg(page.request)
   const id = await createPage(page.request, org)
   await page.goto(`/o/${org.orgId}/page/${id}`)
-  const rail = page.locator('nav[data-rail]')
+  const rail = page.locator('[data-rail]')
   const side = page.getByTestId('page-side')
   await expect(page.getByRole('button', { name: 'Hide navigation' })).toBeVisible()
   await page.keyboard.press('[')
@@ -477,7 +473,7 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
     for (const a of document.getAnimations()) a.playbackRate = r
   }, rate)
   await page.goto(`/o/${org.orgId}/page/${pageId}`)
-  const rail = page.locator('nav[data-rail]')
+  const rail = page.locator('[data-rail]')
   const size = (selector: string, axis: 'width' | 'height') => page.locator(selector).evaluate((el, dimension) => el.getBoundingClientRect()[dimension], axis)
   // Headless WebKit on Linux paints no frame part-way through a transition,
   // so there the test checks that one runs on the pane (or its grid) instead
@@ -506,18 +502,18 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
   const reverses = (selector: string, axis: 'width' | 'height', middle: number) =>
     expect.poll(() => size(selector, axis)).toBeGreaterThan(middle)
   await expect(page.getByTestId('editor')).toBeVisible()
-  const openRail = await size('nav[data-rail]', 'width')
-  const midRail = await midway('[', 'nav[data-rail]', 'width', openRail)
+  const openRail = await size('[data-rail]', 'width')
+  const midRail = await midway('[', '[data-rail]', 'width', openRail)
   await page.keyboard.press('[')
   await motion(1)
-  await reverses('nav[data-rail]', 'width', midRail)
+  await reverses('[data-rail]', 'width', midRail)
   await expect(rail).not.toHaveAttribute('inert', '')
-  await expect.poll(() => size('nav[data-rail]', 'width')).toBe(openRail)
+  await expect.poll(() => size('[data-rail]', 'width')).toBe(openRail)
   await rail.locator('button').first().focus()
   await page.keyboard.press('[')
   await expect(page.getByRole('button', { name: 'Show navigation' })).toBeFocused()
   await page.keyboard.press('[')
-  await expect.poll(() => size('nav[data-rail]', 'width')).toBe(openRail)
+  await expect.poll(() => size('[data-rail]', 'width')).toBe(openRail)
 
   for (const route of ['page', 'issue']) {
     if (route === 'issue') {
@@ -535,7 +531,8 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
     await motion(1)
     await reverses(wrap, 'width', middle)
     await expect.poll(() => page.locator(wrap).evaluate((el) => getComputedStyle(el).overflow)).toBe('visible')
-    await page.setViewportSize({ width: 700, height: 800 })
+    // Below the text: a computer window too narrow for both.
+    await page.setViewportSize({ width: 1040, height: 800 })
     await expect.poll(() => running(wrap)).toBe(false)
     const height = await size(wrap, 'height')
     await midway(']', wrap, 'height', height)

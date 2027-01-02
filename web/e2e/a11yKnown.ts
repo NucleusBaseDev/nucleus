@@ -24,8 +24,8 @@ export const KNOWN: KnownProblem[] = [
   { issue: 'FEN-333', rule: NAME, project: 'desktop', screens: BESIDE_RAIL, element: '[data-testid="context-row"]' },
   { issue: 'FEN-333', rule: NAME, project: 'desktop', screens: BESIDE_RAIL, element: '[data-testid="nav-today"]' },
   { issue: 'FEN-333', rule: NAME, project: 'desktop', screens: BESIDE_RAIL, element: '[data-testid="project-list"] a' },
-  { issue: 'FEN-333', rule: NAME, screens: ['Today'], element: '[aria-label$=", change project"]' },
-  { issue: 'FEN-333', rule: NAME, screens: ['Issue'], element: '[data-testid^="issue-"][aria-label*=", change "]' },
+  { issue: 'FEN-333', rule: NAME, project: 'desktop', screens: ['Today'], element: '[aria-label$=", change project"]' },
+  { issue: 'FEN-333', rule: NAME, project: 'desktop', screens: ['Issue'], element: '[data-testid^="issue-"][aria-label*=", change "]' },
   { issue: 'FEN-334', rule: 'target-size', screens: ['Page, editing'], element: 'li[data-type="taskItem"] > label > input' },
   // Radix hides the page behind an open menu and marks it so, but its button stays
   // focusable. The menu keeps the focus, so nobody reaches it (web/.storybook/a11yExceptions.ts).

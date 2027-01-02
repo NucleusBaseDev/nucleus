@@ -41,7 +41,7 @@
   visibility: hidden;
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .open {
     --side: var(--spacing-touch-min);
   }

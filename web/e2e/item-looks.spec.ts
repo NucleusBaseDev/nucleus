@@ -32,6 +32,8 @@ async function open(page: Page, url: string) {
   await expect(page.getByTestId('editor')).toBeVisible()
 }
 
+const copyItem = (page: Page) => page.getByRole('button', { name: 'Copy for agent', exact: true })
+
 /** These share one line inside the screen, in this order, none over another. */
 async function oneLine(page: Page, parts: Locator[]) {
   const boxes = await Promise.all(parts.map(box))
@@ -41,7 +43,7 @@ async function oneLine(page: Page, parts: Locator[]) {
     if (i) expect(b.x, `part ${i}`).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 0.5)
   }
   expect(boxes.at(-1)!.x + boxes.at(-1)!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-  expect((await box(page.getByTestId('item-bar'))).height).toBeLessThanOrEqual(56)
+  expect((await box(page.getByTestId('phone-header'))).height).toBeLessThanOrEqual(56)
 }
 
 for (const width of [390, 320]) {
@@ -49,22 +51,25 @@ for (const width of [390, 320]) {
     await page.setViewportSize({ ...PHONE, width })
     const { urls } = await setUp(page, [paragraphs(40), undefined])
     await open(page, urls[0])
-    const back = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), page.getByTestId('issue-position')]
-    const end = [page.getByTestId('item-more'), page.getByTestId('side-panel-toggle')]
-    await expect(page.getByTestId('issue-position')).toContainText('of 2')
+    const back = [page.getByTestId('item-back'), page.getByTestId('issue-key')]
+    const end = [copyItem(page), page.getByTestId('item-more')]
     await oneLine(page, [...back, page.getByTestId('save-status'), ...end])
-    // Under it the status with the next step, one row of two buttons, then the key and the title, with nothing else between.
-    const [bar, status, key, title] = [await box(page.getByTestId('item-bar')), await box(page.getByTestId('status-step')), await box(page.getByTestId('issue-keyline')), await box(page.getByTestId('issue-title'))]
+    // Under it the status with the next step, one row of two buttons, then the title, with nothing else between.
+    const [bar, status, title] = [await box(page.getByTestId('phone-header')), await box(page.getByTestId('status-step')), await box(page.getByTestId('issue-title'))]
     expect(status.y).toBeGreaterThanOrEqual(bar.y + bar.height)
     expect(status.y - (bar.y + bar.height)).toBeLessThan(24)
     expect(status.height).toBeCloseTo(44, 0)
-    expect(key.y).toBeGreaterThanOrEqual(status.y + status.height)
-    expect(title.y - (status.y + status.height)).toBeLessThan(48)
-    // The line stays while the issue scrolls, and Done is on it while editing.
+    expect(title.y).toBeGreaterThanOrEqual(status.y + status.height)
+    expect(title.y - (status.y + status.height)).toBeLessThan(24)
+    // The line stays while the issue scrolls, with the title under the key, and Done is on it while editing.
     await content(page).evaluate((el) => (el.scrollTop = 400))
-    await expect.poll(async () => (await box(page.getByTestId('item-bar'))).y).toBeCloseTo((await box(content(page))).y, 0)
+    const [key, name] = [page.getByTestId('issue-key'), page.getByTestId('phone-header').locator('[data-item-name]')]
+    await expect(name).toBeVisible()
+    // Its touch area reaches over the key; its text is the line at the end of it.
+    expect((await box(name)).y + (await box(name)).height).toBeGreaterThanOrEqual((await box(key)).y + (await box(key)).height + 16)
+    expect(await box(page.getByTestId('phone-header'))).toEqual(bar)
     await enterEdit(page)
-    await oneLine(page, [...back.slice(0, 3), page.getByTestId('save-status'), page.getByRole('button', { name: 'Done' }), ...end])
+    await oneLine(page, [back[0], page.getByTestId('save-status'), end[0], page.getByRole('button', { name: 'Done' }), end[1]])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
@@ -72,10 +77,11 @@ for (const width of [390, 320]) {
     await page.setViewportSize({ ...PHONE, width })
     const { org } = await setUp(page, [])
     await open(page, `/o/${org.orgId}/page/${await createPage(page.request, org)}`)
-    const end = [page.getByTestId('item-more'), page.getByTestId('side-panel-toggle')]
-    await oneLine(page, [page.getByTestId('kb-path'), page.getByTestId('save-status'), ...end])
+    const end = [copyItem(page), page.getByTestId('item-more')]
+    const start = [page.getByTestId('item-back'), page.getByTestId('kb-path'), page.getByTestId('save-status')]
+    await oneLine(page, [...start, ...end])
     await enterEdit(page)
-    await oneLine(page, [page.getByTestId('kb-path'), page.getByTestId('save-status'), page.getByRole('button', { name: 'Done' }), ...end])
+    await oneLine(page, [...start, end[0], page.getByRole('button', { name: 'Done' }), end[1]])
   })
 }
 

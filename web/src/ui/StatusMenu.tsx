@@ -8,7 +8,7 @@ import { PickerMenu, type PickerTriggerProps } from './PickerMenu'
 /**
  * The status picker (EXPERIENCE Menus): the project's statuses in list
  * order, the current one checked; choosing one, or pressing its number, runs
- * onChoose. The trigger is the child (a button).
+ * onChoose. On the phone it is a bottom sheet. The trigger is the child (a button).
  */
 export function StatusMenu({
   statuses,
@@ -44,6 +44,7 @@ export function StatusMenu({
       align={align}
       triggerProps={triggerProps}
       numbered
+      sheet
     >
       {children}
     </PickerMenu>

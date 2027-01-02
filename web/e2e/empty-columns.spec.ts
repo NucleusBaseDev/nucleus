@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { closeQuickAdd, cmd, isPhone, isolatedOrg, openQuickAdd } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, isPhone, isolatedOrg, openQuickAdd, showAs } from './kb-helpers.ts'
 import { activate, expect, test } from './test.ts'
 
 // Groups without issues don't show on List, and are narrow strips on the board that open when they are
@@ -17,7 +17,7 @@ async function setUp(page: Page, issues: Record<string, string> = {}) {
   const url = `/o/${orgId}/p/GDN`
   const openBoard = async (search = '') => {
     await page.goto(url + search)
-    await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }))
+    await showAs(page, 'Board')
     await expect(page.getByTestId('board')).toBeVisible()
   }
   /** The status of each issue on the server, by title. */
@@ -232,13 +232,13 @@ test('with a filter on, only the issues that match count', async ({ page }) => {
   await openBoard('?q=roses')
   await isStrip(page, 'Backlog')
   await isOpen(page, 'Todo')
-  await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'List' }))
+  await showAs(page, 'List')
   await expect(groups(page)).toHaveText(['Todo'])
   // Nothing matches: one message, and it isn't the one of an empty project.
   await page.goto(`${url}?q=zzz`)
   await expect(page.getByTestId('filtered-empty')).toContainText('No issues match these filters.')
   await expect(page.getByTestId('no-issues')).toHaveCount(0)
-  await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }))
+  await showAs(page, 'Board')
   await isStrip(page, 'Todo')
 })
 
@@ -249,7 +249,7 @@ test('a project without issues says how to add the first one, on List and Board'
   const words = `No issues yetWrite the first one ${isPhone(page) ? 'with + below' : 'in the field above'}, or let an agent file it.`
   await expect(message).toHaveText(words)
   await expect(groups(page)).toHaveCount(0)
-  await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }))
+  await showAs(page, 'Board')
   await expect(message).toHaveText(words)
   await isStrip(page, 'Todo')
   const field = await openQuickAdd(page)
@@ -259,7 +259,7 @@ test('a project without issues says how to add the first one, on List and Board'
   await expect(message).toHaveCount(0)
   await isOpen(page, 'Todo')
   await expect(column(page, 'Todo').getByTestId('board-card')).toHaveText(/Roses/)
-  await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'List' }))
+  await showAs(page, 'List')
   await expect(groups(page)).toHaveText(['Todo'])
 })
 
@@ -323,7 +323,7 @@ test('an issue added to a column that is folded, or from List by then, is not ca
   await isOpen(page, 'Todo')
 
   await start('Ferns')
-  await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'List' }))
+  await showAs(page, 'List')
   await field.press('Enter')
   await expect(page.getByTestId('issue-row').filter({ hasText: 'Ferns' })).toBeVisible()
   await expect(page.getByTestId('message')).toHaveCount(0)

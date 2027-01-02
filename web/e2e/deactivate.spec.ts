@@ -2,7 +2,7 @@ import type { Browser, Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { choose } from './control-helpers.ts'
-import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
+import { cmd, firstOrg, isPhone, openAttributes } from './kb-helpers.ts'
 import { activate } from './test.ts'
 
 const PASSWORD = 'dana password 1234'
@@ -78,6 +78,7 @@ test('root deactivates a signed-in person and activates them again', async ({ pa
 
   // Their issue keeps their name, marked; the picker no longer offers them.
   await page.goto(`${base}/o/${orgId}/issue/${issue.key}`)
+  await openAttributes(page)
   const assignee = page.getByTestId('issue-assignee')
   await expect(assignee).toContainText('dana (deactivated)', { timeout: 10_000 })
   await activate(assignee)
@@ -106,6 +107,7 @@ test('root deactivates a signed-in person and activates them again', async ({ pa
   await signIn(theirs, base)
   await theirs.waitForURL((u) => !u.pathname.startsWith('/login'))
   await theirs.goto(`${base}/o/${orgId}/issue/${issue.key}`)
+  await openAttributes(theirs)
   await expect(theirs.getByTestId('issue-assignee')).toHaveText(/dana$/, { timeout: 10_000 })
   await theirs.context().close()
 })

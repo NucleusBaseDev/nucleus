@@ -1,9 +1,11 @@
 import { DropdownMenu } from 'radix-ui'
 import { Fragment, useRef, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from 'react'
+import { classes } from './classes'
 import { keepMovedFocus } from './focus'
 import { CheckIcon } from './icons'
 import { Kbd } from './Kbd'
 import menu from './menu.module.css'
+import styles from './PickerMenu.module.css'
 
 /** One choice of a picker: its value, words and icon. */
 export type PickerOption = {
@@ -67,6 +69,7 @@ export function PickerMenu({
   align = 'start',
   triggerProps,
   numbered = false,
+  sheet = false,
   onCloseAutoFocus,
 }: {
   label: string
@@ -81,6 +84,8 @@ export function PickerMenu({
   triggerProps: PickerTriggerProps
   /** Each of the first nine options shows its number, which chooses it; the current one shows its check instead. */
   numbered?: boolean
+  /** On the phone it opens from the foot of the screen. */
+  sheet?: boolean
   /** Runs as the menu closes, before focus returns to the trigger (preventDefault keeps it where it goes next). */
   onCloseAutoFocus?: (e: Event) => void
 }) {
@@ -89,7 +94,7 @@ export function PickerMenu({
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger {...triggerProps}>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={menu.popup} align={align} sideOffset={4} collisionPadding={8} data-testid={testId} onKeyDown={numbered ? onNumber : undefined} onCloseAutoFocus={(e) => {
+        <DropdownMenu.Content className={classes(menu.popup, sheet && styles.sheet)} align={align} sideOffset={4} collisionPadding={8} data-testid={testId} onKeyDown={numbered ? onNumber : undefined} onCloseAutoFocus={(e) => {
           keepMovedFocus(e)
           onCloseAutoFocus?.(e)
         }}>

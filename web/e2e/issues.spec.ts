@@ -1,7 +1,6 @@
 import { activate, expect, routedTest, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { closeQuickAdd, cmd, enterEdit, firstOrg, isPhone, openQuickAdd, openRail, uniq, type Org } from './kb-helpers.ts'
-import { focusLine } from './focus-helpers.ts'
+import { closeQuickAdd, cmd, enterEdit, expectPosition, firstOrg, isolatedOrg, showAs, isPhone, issueStep, openAttributes, openQuickAdd, openRail, uniq, type Org } from './kb-helpers.ts'
 
 // Story 7 acceptance: projects with key prefixes, optimistic quick-add with
 // PREFIX-N keys, status changes with the completion celebration, and the
@@ -34,7 +33,8 @@ test.describe('basic issues', () => {
   routedTest('incremental issues retain loaded rows on failure and support deep-link navigation', async ({ page, context }) => {
     // Creating 201 durable rows is the expensive setup of this pagination test.
     test.slow()
-    const org = await firstOrg(page.request)
+    // Its own organization: what other tests change would refresh the list, which takes no press meanwhile.
+    const org = await isolatedOrg(page.request, 'Incremental')
     const p = await createProject(page.request, org, 'Incremental issues')
     const created: { id: string; key: string }[] = []
     for (let i = 0; i < 201; i++) created.push(await createIssue(page.request, org, p, `Issue ${String(i).padStart(3, '0')}`))
@@ -55,7 +55,8 @@ test.describe('basic issues', () => {
     const other = await context.newPage()
     await other.goto(`/o/${org.orgId}/issue/${created[0].key}`)
     await expect(other.getByTestId('issue-title')).toHaveText('Issue 000')
-    await expect(other.getByRole('button', { name: 'Previous issue' })).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 })
+    await expect(await issueStep(other, 'Previous issue')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 })
+    if (isPhone(other)) await other.keyboard.press('Escape')
     await other.keyboard.press('k')
     await expect(other.getByTestId('issue-title')).toHaveText('Issue 001')
     await other.close()
@@ -151,50 +152,26 @@ test.describe('basic issues', () => {
     await page.mouse.up()
   })
 
-  test('phone attribute chips remain scrollable and reachable', async ({ page }) => {
-    test.skip(!isPhone(page), 'Phone attribute row is only rendered on phones')
+  test('a phone has the attributes in a sheet from the ⋯ menu', async ({ page }) => {
+    test.skip(!isPhone(page), 'the computer has them in the right column')
     await page.setViewportSize({ width: 320, height: 700 })
     const org = await firstOrg(page.request)
-    const p = await createProject(page.request, org, 'Attribute scrolling')
+    const p = await createProject(page.request, org, 'Attribute sheet')
     const issue = await createIssue(page.request, org, p, 'A narrow issue')
     await page.goto(`/o/${org.orgId}/issue/${issue.key}`)
-    const chips = page.getByRole('group', { name: 'Attributes' })
-    await expect(chips).toBeVisible()
-    const before = await chips.evaluate((el) => ({ width: getComputedStyle(el).scrollbarWidth, client: el.clientWidth, scroll: el.scrollWidth }))
-    expect(before.width).not.toBe('none')
-    expect(before.scroll).toBeGreaterThan(before.client)
-    const cue = page.getByTestId('attr-scroll-cue')
-    await expect(cue).toBeVisible()
-    await expect(cue).toHaveText('Scroll for more →')
-    await page.keyboard.press('Tab')
-    await chips.focus()
-    await expect(chips).toBeFocused()
-    await focusLine(chips)
-    await expect(chips).toBeInViewport()
-    await page.keyboard.press('ArrowRight')
-    await expect.poll(() => chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-    await chips.evaluate((el) => { el.scrollLeft = el.scrollWidth })
-    expect(await chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-    await expect(chips.getByText('3 empty fields')).toBeInViewport()
-    await expect(cue).toHaveText('← Scroll for more')
-
-    // Six chips never fit a phone: the rest of the checks use the first four,
-    // so the row can be made to fit without leaving the phone layout.
-    await chips.evaluate((el) => { for (const c of [...el.children].slice(4)) (c as HTMLElement).style.display = 'none' })
-    await chips.evaluate((el) => { el.scrollLeft = 0 })
-    const four = await chips.evaluate((el) => ({ client: el.clientWidth, scroll: el.scrollWidth }))
-    // The cue and keyboard access survive even one pixel of overflow.
-    await page.setViewportSize({ width: 320 + four.scroll - four.client - 1, height: 700 })
-    await chips.evaluate((el) => { el.scrollLeft = 0 })
-    await expect.poll(() => chips.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(1)
-    await expect(cue).toBeVisible()
-    await expect(chips).toHaveAttribute('tabindex', '0')
-    await page.setViewportSize({ width: 550, height: 700 })
-    await expect(cue).toBeHidden()
-    await expect(chips).not.toHaveAttribute('tabindex', '0')
-    await page.setViewportSize({ width: 320, height: 700 })
-    await expect(cue).toBeVisible()
-    await expect(chips).toHaveAttribute('tabindex', '0')
+    await activate(page.getByTestId('item-more'))
+    await activate(page.getByRole('menuitem', { name: 'Attributes' }))
+    const sheet = page.getByRole('dialog', { name: 'Attributes' })
+    await expect(sheet.getByRole('heading', { name: 'Attributes' })).toBeFocused()
+    await expect(sheet.getByText('3 empty fields')).toBeVisible()
+    expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    // A change is made there, and the sheet stays for the next one.
+    await activate(sheet.getByTestId('issue-priority'))
+    await activate(page.getByRole('option', { name: 'High', exact: true }).or(page.getByRole('menuitemradio', { name: 'High' })))
+    await expect(sheet.getByTestId('issue-priority')).toHaveAccessibleName(/^Priority: High/)
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await expect(page.getByTestId('item-more')).toBeFocused()
   })
 
   test('a project created from the rail Projects section gets its prefix and the five statuses', async ({ page }) => {
@@ -221,7 +198,7 @@ test.describe('basic issues', () => {
     // No issue, no group: the board has every status, and so has the phone in its tabs.
     await expect(page.getByTestId('no-issues')).toContainText('No issues yet')
     await expect(page.getByTestId('issue-list').getByRole('heading', { level: 2 })).toHaveCount(0)
-    await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }))
+    await showAs(page, 'Board')
     await expect(page.getByTestId('board-column').getByTestId('column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
 
     // The Projects list shows it as the current project (FEN-176); a second project with the same prefix is refused inline.
@@ -420,13 +397,20 @@ test.describe('basic issues', () => {
     // Opened from the list, the description loads into the editor.
     await expect(view.getByTestId('editor')).toBeVisible()
     // Newest first: BLD-30 is 1, so BLD-8 is 23 of 30.
-    await expect(page.getByTestId('issue-position')).toHaveText('23 of 30')
-    if (!isPhone(page)) await expect(view.getByTestId('issue-type')).toHaveAccessibleName('Type: Task, change type')
-    else await expect(view.getByRole('group', { name: 'Attributes' })).toContainText('Task')
+    await expectPosition(page, '23 of 30')
+    if (isPhone(page)) {
+      await activate(page.getByTestId('item-more'))
+      await activate(page.getByRole('menuitem', { name: 'Attributes' }))
+    }
+    await expect(page.getByTestId('issue-type')).toHaveAccessibleName('Type: Task, change type')
+    if (isPhone(page)) {
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('issue-type')).toHaveCount(0)
+    }
 
     await page.keyboard.press('j')
     await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-7$`))
-    await expect(page.getByTestId('issue-position')).toHaveText('24 of 30')
+    await expectPosition(page, '24 of 30')
     await expect(page.getByTestId('issue-view').getByTestId('editor')).toBeVisible()
     await page.keyboard.press('k')
     await page.keyboard.press('k')
@@ -446,10 +430,10 @@ test.describe('basic issues', () => {
 
     // Deep link, lowercase; the ends of the list do nothing.
     await page.goto(`/o/${org.orgId}/issue/${p.keyPrefix.toLowerCase()}-30`)
-    await expect(page.getByTestId('issue-position')).toHaveText('1 of 30')
     await expect(page.getByTestId('issue-title')).toBeFocused()
+    await expectPosition(page, '1 of 30')
     await page.keyboard.press('k')
-    await expect(page.getByTestId('issue-position')).toHaveText('1 of 30')
+    await expectPosition(page, '1 of 30')
     await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix.toLowerCase()}-30$`))
 
     // An unknown key: the not-found state.
@@ -522,12 +506,22 @@ test.describe('basic issues', () => {
     const i = await createIssue(page.request, org, p, 'Rank me')
     await page.goto(`/o/${org.orgId}/issue/${i.key}`)
     await expect(page.getByTestId('issue-title')).toBeFocused()
+    await openAttributes(page)
     await expect(page.getByTestId('issue-priority')).toHaveAccessibleName('Priority: None, change priority')
+    if (isPhone(page)) {
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('item-more')).toBeFocused()
+    }
 
     await page.keyboard.press('t')
     await expect(page.getByTestId('type-menu')).toBeVisible()
     await activate(page.getByRole('menuitemradio', { name: 'Bug' }))
     await expect(page.getByTestId('issue-type')).toHaveAccessibleName('Type: Bug, change type')
+    // The phone's sheet stays open for the next one, where the letters are off.
+    if (isPhone(page)) {
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('item-more')).toBeFocused()
+    }
 
     // Keyboard: P opens the picker, End reaches Low, Up then Enter chooses Medium.
     await page.keyboard.press('p')
@@ -544,6 +538,8 @@ test.describe('basic issues', () => {
 
     await expect.poll(async () => (await (await page.request.get(`/api/v1/o/${org.orgId}/issue/${i.key}`)).json()).issue.priority).toBe('medium')
     await page.reload()
+    await expect(page.getByTestId('issue-title')).toBeVisible()
+    await openAttributes(page)
     await expect(page.getByTestId('issue-priority')).toHaveAccessibleName('Priority: Medium, change priority')
     await expect(page.getByTestId('issue-type')).toHaveAccessibleName('Type: Bug, change type')
 

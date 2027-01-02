@@ -79,17 +79,4 @@
     font-size: var(--text-watermark-phone);
     right: var(--spacing-phone-margin);
   }
-
-  /* And above the floating button, in the room the content leaves for it (ui/AppFrame.module.css). */
-  [data-content-box]:has(~ nav [data-floating-action]) .watermark {
-    bottom: calc(max(var(--spacing-phone-tabbar), 48px + env(safe-area-inset-bottom)) + var(--space-80));
-  }
-
-  .scopeRest {
-    display: none;
-  }
-
-  .newIssue {
-    display: none;
-  }
 }

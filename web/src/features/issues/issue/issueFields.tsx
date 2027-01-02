@@ -15,20 +15,20 @@ export type IssueField = Foldable & { node: ReactNode }
  * The issue's own fields in the order Status, Priority, Assignee, Type, Claimed
  * by, Labels, Due date, Parent (EXPERIENCE Attribute sidebar). Each opens a
  * picker by click or its key (S, P, A, T, L, D) for editors; read-only roles
- * see the values only. `statusAbove`: the status stands over the title, so the
- * chips leave it out.
+ * see the values only. `statusAbove`: the status stands over the title, so it
+ * is left out here.
  */
 export function issueFields({ confirmed, statusAbove, ...props }: Shown): IssueField[] {
-  const { issue, chips, canEdit } = props
+  const { issue, canEdit } = props
   const claim = issue.claim
-  const status = !chips && canEdit ? <StatusStep {...props} confirmed={confirmed} /> : <StatusField {...props} />
+  const status = canEdit ? <StatusStep {...props} confirmed={confirmed} /> : <StatusField {...props} />
   return [
-    ...(chips && statusAbove ? [] : [{ id: 'status', stays: true, filled: true, node: status }]),
+    ...(statusAbove ? [] : [{ id: 'status', stays: true, filled: true, node: status }]),
     { id: 'priority', stays: true, filled: issue.priority !== 'none', node: <PriorityField {...props} /> },
     { id: 'assignee', stays: true, filled: !!issue.assigneeId, node: <AssigneeField {...props} /> },
     { id: 'type', filled: !!issue.typeId, node: <TypeField {...props} /> },
     // Nothing to fill in: who works on an issue claims it.
-    ...(claim ? [{ id: 'claim', filled: true, node: <ClaimField chips={chips} claim={claim} /> }] : []),
+    ...(claim ? [{ id: 'claim', filled: true, node: <ClaimField claim={claim} /> }] : []),
     { id: 'labels', filled: !!issue.labelIds?.length, node: <LabelsField {...props} /> },
     { id: 'due', filled: !!issue.dueDate, node: <DueField {...props} /> },
     { id: 'parent', filled: !!issue.parentId, node: <ParentField {...props} /> },

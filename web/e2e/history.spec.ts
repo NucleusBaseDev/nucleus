@@ -316,7 +316,7 @@ for (const kind of ['page', 'issue'] as const) {
     await expect(bar).toBeInViewport({ ratio: 1 })
     await expect(page.getByTestId('version-preview')).toBeFocused()
     // It is not behind the header that stays at the top.
-    const header = (await page.getByTestId('item-bar').boundingBox())!
+    const header = (await page.getByTestId('phone-header').boundingBox())!
     await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height)
     await activate(page.getByRole('button', { name: 'All versions' }))
     await expect(row).toBeInViewport({ ratio: 1 })

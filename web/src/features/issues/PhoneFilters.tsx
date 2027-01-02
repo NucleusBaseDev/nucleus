@@ -1,98 +1,67 @@
-import { Dialog } from 'radix-ui'
-import { useId, useRef } from 'react'
+import { useId, useState, type RefObject } from 'react'
 import type { ProjectRow } from '../../data/issues'
 import { clearFilters, FILTER_KEYS, FILTER_NAME, filterCount, type FilterKey, type ListView } from '../../data/issueView'
+import { BottomSheet } from '../../ui/BottomSheet'
 import { Button, IconButton } from '../../ui/Button'
 import { FilterChip } from '../../ui/FilterChip'
 import { filterName } from '../../ui/filterName'
-import { CheckIcon, CloseIcon } from '../../ui/icons'
-import { FilterLabel, FoldAllButton } from './FilterButtons'
+import { CheckIcon, FilterIcon } from '../../ui/icons'
 import { filterOptions } from './filterOptions'
 import { TitleFilter } from './TitleFilter'
-import { GroupMenu, SortMenu } from './ViewMenus'
-import dialog from '../../ui/dialog.module.css'
+import { toggledView } from './toggledView'
 import menu from '../../ui/menu.module.css'
 import styles from './PhoneFilters.module.css'
 
-/**
- * The phone's Filter button (FEN-258): a sheet with everything the desktop
- * toolbar has beside the Board/List switch, and beside the button what is on.
- * `onToggleAll` folds or unfolds every group of the list; left out on the board.
- */
-export function PhoneFilters({ view, project, onView, onToggle, allFolded, onToggleAll }: {
+type Props = {
   view: ListView
   project: ProjectRow
   onView: (v: ListView) => void
-  onToggle: (key: FilterKey, value: string) => void
-  allFolded: boolean
-  onToggleAll?: () => void
-}) {
+  /** The Filter button. */
+  button: RefObject<HTMLButtonElement | null>
+}
+
+/** The phone's Filter button (FEN-258): a sheet with the title filter and every filter's choices. What is on shows under the header (ActiveFilters). */
+export function PhoneFilters({ view, project, onView, button }: Props) {
   const count = filterCount(view)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const title = useRef<HTMLHeadingElement>(null)
-  const q = view.q.trim()
-  // The button that was pressed goes away with the filter: focus stays on the bar.
-  const clear = (v: ListView) => {
-    onView(v)
-    trigger.current?.focus()
-  }
+  const [open, setOpen] = useState(false)
   return (
     <>
-      <Dialog.Root>
-        <Dialog.Trigger asChild>
-          <Button ref={trigger} data-testid="filter-button" on={count > 0} aria-label={filterName(count)}>
-            <FilterLabel count={count} />
-          </Button>
-        </Dialog.Trigger>
-        <Dialog.Portal>
-          <Dialog.Overlay className={dialog.scrim} />
-          <Dialog.Content
-            className={styles.sheet}
-            aria-describedby={undefined}
-            data-testid="filter-menu"
-            // Not the text field, which would bring up the keyboard over the sheet.
-            onOpenAutoFocus={(e) => {
-              e.preventDefault()
-              title.current?.focus()
-            }}
-            // Esc clears the title text first, as on the desktop.
-            onEscapeKeyDown={(e) => {
-              if (e.target instanceof HTMLInputElement && e.target.value) e.preventDefault()
-            }}
-          >
-            <div className={dialog.dialogHead}>
-              <Dialog.Title className={dialog.dialogTitle} ref={title} tabIndex={-1}>
-                Filter, sort and group
-              </Dialog.Title>
-              <Dialog.Close asChild>
-                <IconButton aria-label="Close">
-                  <CloseIcon size={18} />
-                </IconButton>
-              </Dialog.Close>
-            </div>
-            <TitleFilter value={view.q} onChange={(text) => onView({ ...view, q: text })} sendOnBlur />
-            <div className={styles.arrange}>
-              <SortMenu view={view} onView={onView} />
-              <GroupMenu view={view} onView={onView} />
-              {onToggleAll && <FoldAllButton allFolded={allFolded} onToggleAll={onToggleAll} />}
-            </div>
-            <div data-menu="sheet">
-              {FILTER_KEYS.map((key) => (
-                <FilterGroup key={key} filterKey={key} project={project} chosen={view[key]} onToggle={(value) => onToggle(key, value)} />
-              ))}
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-      {count > 0 && (
-        <Button kind="quiet" data-testid="filter-clear" onClick={() => clear(clearFilters(view))}>
-          Clear
-        </Button>
-      )}
-      {q && (
-        <FilterChip label={`Clear title filter: ${q}`} name={`Title: ${q}`} onRemove={() => clear({ ...view, q: '' })} data-testid="filter-text-chip" />
+      <IconButton ref={button} aria-label={filterName(count)} aria-haspopup="dialog" on={count > 0} onClick={() => setOpen(true)} data-testid="filter-button">
+        <FilterIcon size={20} />
+      </IconButton>
+      {open && (
+        <BottomSheet title="Filter" titled testId="filter-menu" onClose={() => setOpen(false)} returnFocus={() => button.current?.focus()}>
+          <TitleFilter value={view.q} onChange={(text) => onView({ ...view, q: text })} sendOnBlur />
+          <div data-menu="sheet">
+            {FILTER_KEYS.map((key) => (
+              <FilterGroup key={key} filterKey={key} project={project} chosen={view[key]} onToggle={(value) => onView(toggledView(view, key, value))} />
+            ))}
+          </div>
+        </BottomSheet>
       )}
     </>
+  )
+}
+
+/** The phone's filters that are on, under the header: each chip takes one off, and Clear all of them. The button that was pressed goes with them: the focus goes to Filter. */
+export function ActiveFilters({ view, project, onView, button }: Props) {
+  if (!filterCount(view)) return null
+  const q = view.q.trim()
+  const change = (v: ListView) => {
+    onView(v)
+    button.current?.focus()
+  }
+  return (
+    <div className={styles.active} role="group" aria-label="Active filters">
+      {q && <FilterChip label={`Clear title filter: ${q}`} name={`Title: ${q}`} onRemove={() => change({ ...view, q: '' })} data-testid="filter-text-chip" />}
+      {FILTER_KEYS.flatMap((key) => view[key].map((value) => {
+        const name = filterOptions(key, project, view[key]).find((o) => o.value === value)?.name ?? FILTER_NAME[key]
+        return <FilterChip key={`${key} ${value}`} label={`Remove filter: ${FILTER_NAME[key]}, ${name}`} name={name} onRemove={() => change(toggledView(view, key, value))} data-testid="filter-chip" />
+      }))}
+      <Button kind="quiet" size="small" onClick={() => change(clearFilters(view))} data-testid="filter-clear">
+        Clear
+      </Button>
+    </div>
   )
 }
 

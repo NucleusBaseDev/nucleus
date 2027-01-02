@@ -1,4 +1,4 @@
-/* components.bottom-sheet */
+/* components.bottom-sheet. Wider than a phone, a dialog in the middle. */
 .sheet {
   background: var(--menu);
   border-radius: var(--round-panel) var(--round-panel) 0 0;
@@ -15,17 +15,84 @@
 }
 
 .grab {
-  background: var(--toggle-off);
+  background: var(--button-fill-hover);
   border-radius: var(--round-full);
   display: block;
-  height: 5px;
+  height: 4px;
   margin: 0 auto var(--space-16);
   width: 38px;
+}
+
+.row {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--round-control);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font-family: inherit;
+  font-size: var(--text-row);
+  gap: var(--space-12);
+  min-height: 48px;
+  padding: 0 var(--space-8);
+  text-align: left;
+  width: 100%;
+}
+
+.row > svg {
+  color: var(--faint-mark);
+  flex: none;
+}
+
+.rowWords {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rowName,
+.rowDetail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowName {
+  font-weight: var(--weight-strong);
+}
+
+.rowDetail {
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--group-header);
+  }
 }
 
 /* A class and an attribute (Radix writes it), to win over the shared scrim: also over a panel that the sheet opens from. */
 .scrim[data-state] {
   z-index: 41;
+}
+
+@media (width >= 600px) {
+  .sheet {
+    border-radius: var(--round-panel);
+    bottom: auto;
+    left: 50%;
+    padding: var(--spacing-4);
+    right: auto;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 360px;
+  }
+
+  .grab {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {

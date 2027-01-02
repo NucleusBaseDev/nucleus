@@ -10,7 +10,7 @@
   width: 28px;
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .noMenu {
     width: var(--spacing-touch-min);
   }

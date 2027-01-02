@@ -18,3 +18,9 @@ export const NavigationHidden: Story = { args: { shown: false } }
 export const SidePanelShown: Story = { args: { side: 'right' } }
 
 export const SidePanelHidden: Story = { args: { side: 'right', shown: false } }
+
+/** In a panel over the content, which it hides. */
+export const InThePanel: Story = { args: { side: 'right', within: true } }
+
+/** Out of sight while the one in the panel stands for it. */
+export const Moved: Story = { args: { side: 'right', moved: true } }

@@ -179,7 +179,7 @@ test('leaving with unsaved changes asks first: the menu, Back and another level'
   await expect(page.getByTestId('settings-body')).toHaveAttribute('data-level', 'instance')
 })
 
-test('the entry stays open when the window crosses the phone width, and in between the menu goes on top', async ({ page }) => {
+test('the entry stays open when the window crosses the phone width, and at 600px the menu goes on top', async ({ page }) => {
   // FEN-283.
   const org = await isolatedOrg(page.request, 'Widths')
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -190,7 +190,7 @@ test('the entry stays open when the window crosses the phone width, and in betwe
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(menu(page)).toHaveCount(0)
   await expect(title(page, 'Theme')).toBeVisible()
-  await page.setViewportSize({ width: 760, height: 800 })
+  await page.setViewportSize({ width: 600, height: 800 })
   await expect(menu(page).getByRole('link', { name: 'Theme' })).toHaveAttribute('aria-current', 'page')
   await expect(title(page, 'Theme')).toBeVisible()
   expect((await x('menu')).y + (await x('menu')).height).toBeLessThan((await x('screen')).y)

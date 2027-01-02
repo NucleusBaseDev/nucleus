@@ -27,7 +27,7 @@ const list = (page: Page) => page.getByTestId('outline-list')
 const marked = (page: Page) => list(page).locator('[aria-current="location"]')
 const entry = (page: Page, name: string) => list(page).getByRole('link', { name, exact: true })
 const inText = (page: Page, name: string) => page.getByTestId('editor').getByRole('heading', { name, exact: true, includeHidden: true })
-const header = (page: Page) => page.getByTestId(isPhone(page) ? 'item-bar' : 'top-bar')
+const header = (page: Page) => page.getByTestId(isPhone(page) ? 'phone-header' : 'top-bar')
 const box = async (l: Locator) => (await l.boundingBox())!
 const scrollTo = (page: Page, y: number) => content(page).evaluate((el, to) => (el.scrollTop = to), y)
 const scrolled = (page: Page) => content(page).evaluate((el) => Math.round(el.scrollTop))

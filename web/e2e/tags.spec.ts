@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test, type Page } from './test.ts'
-import { cmd, createFolder, createPage, isolatedOrg, isPhone, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
+import { cmd, createFolder, createPage, expandFolders, isolatedOrg, isPhone, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
 
 // Story 11 acceptance for the web: a folder's purpose and the AI and Non-AI
 // tags, set from the tree's item menu. Runs on desktop and phone-touch.
@@ -58,6 +58,7 @@ async function setup(page: Page) {
   await page.goto(`/o/${org.orgId}/page/${childId}`)
   await expect(page.getByTestId('editor')).toBeVisible()
   await openRail(page)
+  await expandFolders(page, folder)
   await expect(row(page, child)).toBeVisible()
   return { org, folder, folderId, child, childId }
 }
@@ -119,7 +120,8 @@ test.describe('tags and folder purpose', () => {
     const { org, folder, childId } = await setup(page)
     const phone = isPhone(page)
     await choose(page, folder, 'Mark AI')
-    if (phone) await page.keyboard.press('Escape')
+    // A phone's menu opens from Today: back to the page.
+    if (phone) await page.goto(`/o/${org.orgId}/page/${childId}`)
     const banner = page.getByTestId('ai-banner')
     const facts = banner.getByTestId('ai-facts')
     await expect(banner).toContainText('Only AI is expected to change this page.')

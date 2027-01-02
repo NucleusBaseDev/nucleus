@@ -96,8 +96,22 @@ a.item:hover {
 }
 
 /* 44px buttons reach over the line's own height. */
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .action {
     margin-block: calc(var(--space-8) * -1);
+  }
+}
+
+/* A name in the sentence takes the height of its row, for a finger. */
+@media (width <= 1024px), (pointer: coarse) {
+  a.item {
+    position: relative;
+  }
+
+  a.item::after {
+    content: '';
+    height: var(--spacing-touch-min);
+    inset: calc((100% - var(--spacing-touch-min)) / 2) calc(var(--space-2) * -1) auto;
+    position: absolute;
   }
 }

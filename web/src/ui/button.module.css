@@ -37,6 +37,7 @@
 }
 
 /*
+ * A tablet's are as large as on touch, whatever points at them.
  * The hit area is at least 44px where less is drawn. Where buttons stand
  * closer than that, their box says how far each reaches (--hit-x, --hit-y).
  */
@@ -51,7 +52,7 @@
   inset-inline: var(--hit-x, calc((var(--drawn) - var(--spacing-touch-min)) / 2));
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .button,
   .iconButton {
     --drawn: var(--spacing-touch-min);

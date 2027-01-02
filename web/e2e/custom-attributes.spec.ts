@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { choose, expectChosen } from './control-helpers.ts'
-import { cmd, firstOrg, openEmptyFields } from './kb-helpers.ts'
+import { closeAttributes, cmd, firstOrg, isPhone, openAttributes, openEmptyFields } from './kb-helpers.ts'
 
 // BEN-46 (FR-49): custom issue attributes. An admin adds them in the
 // organization's or a workspace's settings ("N of 20"); every issue of the
@@ -70,7 +70,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await page.goto(`${base}/o/${orgId}/issue/${issue.key}`)
   await expect(page.getByTestId('issue-title')).toBeFocused()
   await openEmptyFields(page)
-  const fields = page.getByTestId('issue-view')
+  const fields = isPhone(page) ? page.getByRole('dialog', { name: 'Attributes' }) : page.getByTestId('issue-view')
   await expect(page.getByTestId('custom-attribute').getByTestId('attr-label')).toHaveText(['Team', 'Points'])
   await choose(fields.getByLabel('Team'), 'Web')
   const points = fields.getByLabel('Points')
@@ -83,13 +83,16 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await expect(fields.getByTestId('custom-Points-error')).toHaveCount(0)
   await expect.poll(async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${issue.key}`)).json()).issue.custom).toEqual({ Team: 'Web', Points: 5 })
   await page.reload()
+  await openAttributes(page)
   await expectChosen(fields.getByLabel('Team'), 'Web')
   await expect(fields.getByLabel('Points')).toHaveValue('5')
+  await closeAttributes(page)
   await expect(page.getByTestId('timeline').getByTestId('timeline-event').filter({ hasText: 'changed the Team' })).toBeVisible()
 
   // ---- a read-only user sees the values only ----------------------------------
   const other = await signInAs(browser, base, 'reader')
   await other.goto(`${base}/o/${orgId}/issue/${issue.key}`)
+  await openAttributes(other)
   await expect(other.getByTestId('custom-Team-readonly')).toHaveText('Web')
   await expect(other.getByTestId('custom-Points-readonly')).toHaveText('5')
   await expect(other.getByTestId('custom-attribute').locator('input, select, button')).toHaveCount(0)

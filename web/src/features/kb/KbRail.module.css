@@ -15,6 +15,18 @@
   text-decoration: none;
 }
 
+@media (width <= 1024px), (pointer: coarse) {
+  .railLogo {
+    position: relative;
+  }
+
+  .railLogo::after {
+    content: '';
+    inset: calc(var(--space-3) * -1) 0;
+    position: absolute;
+  }
+}
+
 /* Projects and Knowledge scroll as one, however many projects there are. */
 .railScroll {
   display: flex;

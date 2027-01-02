@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { closeQuickAdd, cmd, createPage, isolatedOrg, openQuickAdd } from './kb-helpers.ts'
+import { chooseView, closeQuickAdd, cmd, isolatedOrg, openQuickAdd, showAs } from './kb-helpers.ts'
 import { activate, expect, test } from './test.ts'
 
 /** A project of its own workspace, with these issues, each in Todo or in its status. */
@@ -18,7 +18,7 @@ const viewSwitch = (page: Page) => page.getByTestId('view-switch')
 const box = async (target: ReturnType<Page['locator']>) => (await target.boundingBox())!
 
 async function show(page: Page, mode: 'Board' | 'List') {
-  await activate(viewSwitch(page).getByRole('radio', { name: mode }))
+  await showAs(page, mode)
   await expect(page.getByTestId(mode === 'Board' ? 'board' : 'issue-list')).toBeVisible()
 }
 
@@ -57,18 +57,21 @@ test('desktop: every toolbar control is as tall as the switch, and the board use
   expect(await page.locator('#content').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 })
 
-test('phone: one short toolbar row, and the Filter sheet has the rest', async ({ page }) => {
+test('phone: three buttons in the header row, Filter in a sheet, Sort and Group in the menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { url } = await setUp(page, ['Mow the lawn', 'Paint the shed'])
   await page.goto(url)
   const filter = page.getByTestId('filter-button')
+  const more = page.getByTestId('view-more')
   // FEN-258, FEN-259
   for (const mode of ['List', 'Board'] as const) {
     await show(page, mode)
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 })
-      const [a, b] = [await box(viewSwitch(page)), await box(filter)]
-      expect([b.y, b.height], `${mode} at ${width}`).toEqual([a.y, a.height])
+      const header = page.getByTestId('phone-header')
+      for (const button of [viewSwitch(page), filter, more]) expect(await box(button), `${mode} at ${width}`).toMatchObject({ y: 5.5, width: 44, height: 44 })
+      expect((await box(header)).height).toBe(56)
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     }
     await page.setViewportSize({ width: 390, height: 844 })
     for (const id of ['quick-add', 'filter-text', 'sort-button', 'group-button']) await expect(page.getByTestId(id)).toHaveCount(0)
@@ -78,8 +81,8 @@ test('phone: one short toolbar row, and the Filter sheet has the rest', async ({
   // By keyboard: the sheet opens on its title, and Esc returns to the button.
   await show(page, 'List')
   await filter.press('Enter')
-  const sheet = page.getByRole('dialog', { name: 'Filter, sort and group' })
-  await expect(sheet.getByRole('heading', { name: 'Filter, sort and group' })).toBeFocused()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await expect(sheet.getByRole('heading', { name: 'Filter', exact: true })).toBeFocused()
   const search = sheet.getByRole('searchbox', { name: 'Filter issues by title' })
   await search.fill('zzz')
   await search.press('Escape')
@@ -101,34 +104,45 @@ test('phone: one short toolbar row, and the Filter sheet has the rest', async ({
   await expect(chip).toHaveCount(0)
   await expect(filter).toBeFocused()
 
-  // Sort, group and a filter, from the sheet.
-  await activate(filter)
-  await sheet.getByRole('button', { name: /^Sort/ }).press('Enter')
-  await page.getByRole('menuitemradio', { name: 'Title' }).press('Enter')
-  await expect(sheet.getByRole('button', { name: 'Sort: Title, ascending' })).toBeFocused()
-  await activate(sheet.getByRole('button', { name: /^Group/ }))
-  await activate(page.getByRole('menuitemradio', { name: 'No grouping' }))
+  // Sort and group, from the menu: a choice applies at once, and the sheet stays for the direction.
+  await activate(more)
+  await activate(page.getByRole('menuitem', { name: /^Sort: / }))
+  const sort = page.getByRole('dialog', { name: 'Sort' })
+  await activate(sort.getByRole('radio', { name: 'Title' }))
+  await activate(sort.getByRole('radio', { name: 'Descending' }))
+  await expect(titles).toHaveText(['Paint the shed', 'Mow the lawn'])
+  await activate(sort.getByRole('radio', { name: 'Ascending' }))
+  await expect(titles).toHaveText(['Mow the lawn', 'Paint the shed'])
+  await activate(sort.getByRole('button', { name: 'Close' }))
+  await expect(more).toBeFocused()
+  await chooseView(page, 'group', 'No grouping')
   await expect(page).toHaveURL(/group=none/)
+  await activate(filter)
   const todo = sheet.getByRole('group', { name: 'Status' }).getByRole('checkbox', { name: 'Todo' })
   await todo.press('Space')
   await expect(todo).toBeChecked()
   await page.keyboard.press('Escape')
   await expect(filter).toHaveAccessibleName('Filter, 1 on')
   await expect(titles).toHaveText(['Mow the lawn', 'Paint the shed'])
+  // What is on shows under the header, each with its own way off.
+  await activate(page.getByRole('button', { name: 'Remove filter: Status, Todo' }))
+  await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0)
+  await expect(filter).toHaveAccessibleName('Filter')
+  await expect(filter).toBeFocused()
 })
 
-test('phone: the + button adds to the open project from the list and the board', async ({ page }) => {
+test('phone: + adds to the open project from the list and the board', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { url } = await setUp(page)
   await page.goto(url)
   await show(page, 'Board')
   // FEN-255
-  const add = page.getByRole('button', { name: 'New issue', exact: true })
+  const add = page.getByRole('button', { name: 'New', exact: true })
   const { width, height } = await box(add)
-  expect([width, height]).toEqual([48, 48])
+  expect([width, height]).toEqual([48, 44])
   // FEN-259: with no issue yet, then from the list.
   const field = await openQuickAdd(page)
-  await expect(page.getByRole('dialog', { name: 'New issue in Looks' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'New issue' }).getByRole('button', { name: /^Project: Looks/ })).toBeVisible()
   await field.fill('First from the board')
   await field.press('Enter')
   await expect(field).toHaveValue('')
@@ -144,27 +158,4 @@ test('phone: the + button adds to the open project from the list and the board',
   await page.keyboard.press('Enter')
   await closeQuickAdd(page)
   await expect(page.getByTestId('issue-list').getByTestId('row-title')).toHaveText(['Second from the list', 'First from the board'])
-})
-
-test('phone: the + button stays off issues, knowledge pages and Settings', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  const { org, url, keys } = await setUp(page, ['Paint the shed'])
-  const pageId = await createPage(page.request, org)
-  const add = page.getByRole('button', { name: 'New issue' })
-  const o = `/o/${org.orgId}`
-  for (const path of [url, `${o}/w/${org.wsId}/today`, `${o}/search`, `${o}/w/${org.wsId}/activity`]) {
-    await page.goto(path)
-    await expect(add, path).toBeVisible()
-  }
-  // FEN-266, FEN-270, FEN-274. The Search tab stands for the whole bar.
-  const query = `?org=${org.orgId}`
-  for (const [path, heading] of [
-    [`${o}/issue/${keys[0]}`, /Paint the shed/], [`${o}/page/${pageId}`, /./], [`/settings/general${query}`, /./],
-    [`/settings/accessibility${query}`, /Accessibility/], [`/settings/tokens${query}`, /./], [`/settings/password${query}`, /./],
-  ] as const) {
-    await page.goto(path)
-    await expect(page.getByRole('heading', { level: 1, name: heading }).or(page.getByTestId('issue-title')).or(page.getByTestId('editor')).first(), path).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Main' }).getByText('Search'), path).toBeVisible()
-    await expect(add, path).toHaveCount(0)
-  }
 })

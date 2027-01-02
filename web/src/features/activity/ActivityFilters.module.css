@@ -42,14 +42,3 @@
 .ends .done {
   margin-left: auto;
 }
-
-/* The button stands in the line of the title, and the chips have the next one. */
-@media (width < 600px) {
-  .filters {
-    display: contents;
-  }
-
-  .chips {
-    flex: 1 0 100%;
-  }
-}

@@ -29,7 +29,7 @@
   min-width: 124px;
 }
 
-@media (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .fields .titleFilter {
     min-height: var(--spacing-touch-min);
   }

@@ -35,7 +35,7 @@
   color: var(--muted);
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .field {
     min-height: var(--spacing-touch-min);
   }

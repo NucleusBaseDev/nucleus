@@ -32,6 +32,11 @@
   [data-content-box]:has(.bar[data-pinned]) {
     background: linear-gradient(var(--hairline), var(--hairline)) left 0 bottom calc(var(--bottom-bar-height) - 1px) / 100% 1px no-repeat border-box, var(--box);
   }
+
+  /* A tablet's right column over it covers its end. */
+  [data-content-box]:has(.bar[data-pinned]):has([data-side-panel][aria-modal]) {
+    background-size: 50% 1px, auto;
+  }
 }
 
 /* It stays the last thing at the end: the room for the message is above it. */

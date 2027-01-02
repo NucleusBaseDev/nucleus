@@ -1,9 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
+import { useIsPhone } from '../../ui/useIsPhone'
 import { useKbContext } from '../../data/kbContext'
 import { ActivityFeed } from './ActivityFeed'
-import { ActivityFilters } from './ActivityFilters'
+import { ActivityChips, ActivityFilters } from './ActivityFilters'
 import type { ActivityChoice } from './filters'
 import { useFeed } from './useFeed'
 import listScreen from '../../ui/listScreen.module.css'
@@ -12,6 +13,7 @@ import listScreen from '../../ui/listScreen.module.css'
 export function ActivityScreen({ choice }: { choice: ActivityChoice }) {
   const { orgId, ws } = useKbContext()
   const navigate = useNavigate()
+  const phone = useIsPhone()
   const feed = useFeed(choice)
   useScreenTitle('Activity')
   const choose = (search: ActivityChoice) =>
@@ -21,6 +23,7 @@ export function ActivityScreen({ choice }: { choice: ActivityChoice }) {
       <ScreenHeader id="activity-title" title="Activity">
         <ActivityFilters choice={choice} onChoice={choose} entries={feed.entries} inStrip />
       </ScreenHeader>
+      {phone && <ActivityChips choice={choice} onChoice={choose} entries={feed.entries} />}
       <ActivityFeed feed={feed} filtered={Object.keys(choice).length > 0} />
     </section>
   )

@@ -25,24 +25,9 @@
   width: 288px;
 }
 
-.bottomSheet {
-  background: var(--menu);
-  border-radius: var(--round-panel) var(--round-panel) 0 0;
-  bottom: 0;
-  box-shadow: var(--shadow-menu);
+.inSheet {
   display: flex;
   flex-direction: column;
-  left: 0;
-  max-height: 80vh;
-  padding: var(--spacing-4);
-  position: fixed;
-  right: 0;
-  z-index: 61;
-}
-
-/* Two classes, to win over .sheetHead. */
-.bottomSheet .sheetHead {
-  justify-content: space-between;
 }
 
 .projectOption small {
@@ -59,10 +44,4 @@
   color: var(--muted);
   font-size: var(--text-meta);
   margin: var(--space-8);
-}
-
-@media (max-width: 600px) {
-  .chipName {
-    display: none;
-  }
 }

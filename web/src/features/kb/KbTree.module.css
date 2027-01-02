@@ -16,7 +16,7 @@
   position: relative;
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .treeLine {
     min-height: var(--spacing-touch-min);
   }

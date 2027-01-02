@@ -44,7 +44,7 @@
   margin-left: var(--space-16);
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .message {
     padding-block: var(--space-3);
   }

@@ -24,7 +24,7 @@
 }
 
 /* Each as high and nearly as wide as a finger needs, all eight in one row. */
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .swatches {
     display: grid;
     gap: 0;

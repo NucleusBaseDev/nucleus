@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { agentOf } from './agent-helpers.ts'
-import { cmd, enterEdit, isolatedOrg, isPhone, leaveIssue, uniq, withIds, type DocNode } from './kb-helpers.ts'
+import { cmd, enterEdit, expectPosition, isolatedOrg, isPhone, leaveIssue, openAttributes, uniq, withIds, type DocNode } from './kb-helpers.ts'
 import { activate, chromiumOnly, expect, test } from './test.ts'
 
 // An issue that waits for a person: what was done and asked for first, and
@@ -68,7 +68,7 @@ test('the result comes first, and only on the screen', async ({ page }) => {
   const { url, headings, agent, org, made } = await setUp(page, ['Path', 'Header'])
   await page.goto(url('Path'))
   await expect(page.getByTestId('check-line')).toHaveText(/^Review since .*, from Claude Code$/)
-  await expect(page.getByTestId('issue-position')).toHaveText('1 of 2 to check')
+  await expectPosition(page, '1 of 2 to check')
   await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(['Outcome', 'Acceptance criteria'])
   await expect(panel(page).getByRole('region', { name: 'Outcome' })).toContainText('The level is now a path.')
   await expect(panel(page).getByText('2 of 3 done')).toBeVisible()
@@ -183,7 +183,7 @@ test('Accept opens the next one, and the last one goes back to Today; Undo retur
   await expect(title(page)).toHaveText('Header')
   await expect(title(page)).toBeFocused()
   await expect(message(page)).toContainText(`${made.Path.key} accepted. This is the next one`)
-  await expect(page.getByTestId('issue-position')).toHaveText('1 left to check')
+  await expectPosition(page, '1 left to check')
   // The first done status, not the last.
   await expect.poll(() => statusOf('Path')).toBe('Done')
 
@@ -352,8 +352,11 @@ test('one button moves the issue to its next status, with Undo, up to the check'
   await expect(accept(page)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(1)
   await expect(next(page)).toHaveCount(0)
-  await expect(status(page)).toHaveAccessibleName('Status: Review, change status')
-  await expect(status(page)).toBeFocused()
+  // A phone has the status of an issue to check with its other attributes.
+  if (!isPhone(page)) {
+    await expect(status(page)).toHaveAccessibleName('Status: Review, change status')
+    await expect(status(page)).toBeFocused()
+  }
   await expect.poll(() => statusOf('Path')).toBe('Review')
   await activate(undo(page))
   await expect(next(page)).toHaveText('Ready to check')
@@ -464,13 +467,14 @@ test('who can only read sees the result without the buttons, and one for somebod
   const { ctx, page, userId } = await member(root, browser, baseURL, org.orgId, 'read_only')
   await page.goto(url('Path'))
   await expect(panel(page)).toContainText('The level is now a path.')
-  await expect(page.getByTestId('issue-position')).toHaveText('1 of 2')
+  await expectPosition(page, '1 of 2')
   await expect(bar(page)).toHaveCount(0)
   await expect(panel(page).getByRole('checkbox').first()).toHaveAttribute('aria-disabled', 'true')
   // Nor a next step, where the issue has one.
   await cmd(root.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title: 'Board', status: 'Todo' })
   await page.goto(`/o/${org.orgId}/issue/FRT-3`)
   await expect(title(page)).toHaveText('Board')
+  await openAttributes(page)
   await expect(page.getByTestId('issue-status-readonly')).toContainText('Todo')
   await expect(next(page)).toHaveCount(0)
   await ctx.close()
@@ -479,7 +483,7 @@ test('who can only read sees the result without the buttons, and one for somebod
   await cmd(root.request, 'issues.SetAssignee', { orgId: org.orgId, issueId: made.Path.id, assigneeId: userId })
   await root.goto(url('Path'))
   await expect(accept(root)).toBeVisible()
-  await expect(root.getByTestId('issue-position')).toHaveText('2 of 3')
+  await expectPosition(root, '2 of 3')
   await leaveIssue(root)
   await expect(root.getByTestId('issue-row').first()).toBeVisible()
 })

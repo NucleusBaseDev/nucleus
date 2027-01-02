@@ -108,7 +108,7 @@ test.describe('design foundation', () => {
 
   test('the frame shows the Core N lockup', async ({ page }) => {
     await page.goto('/')
-    const lockup = page.getByRole('img', { name: 'Nucleus' }).first()
+    const lockup = (await openRail(page)).getByRole('img', { name: 'Nucleus' }).first()
     await expect(lockup).toBeVisible()
     await expect(lockup.getByTestId('logo-n')).toHaveCount(1)
     const outlines = await lockup.getByTestId('wordmark').locator('> path').evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? ''))
@@ -213,7 +213,7 @@ test.describe('design foundation', () => {
       expect(rect.x).toBe(0)
       expect(rect.width).toBe(width)
     } else {
-      const rail = (await page.getByRole('navigation', { name: 'Workspace' }).boundingBox())!
+      const rail = (await page.locator('[data-rail]').boundingBox())!
       const box = (await page.locator('main').boundingBox())!
       expect(rail.x).toBe(14)
       expect(rail.width).toBe(260)

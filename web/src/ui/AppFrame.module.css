@@ -3,7 +3,7 @@
   /* What covers the end of the content box: a bar pinned there (features/issues/BottomBar.tsx measures it), and the message. */
   --bottom-bar-height: 0px;
   --message-room: 0px;
-  /* The height of the content box beside the rail. */
+  /* The height of the content box. */
   --box-height: calc(100dvh - 2 * var(--spacing-frame-margin));
 
   background: var(--theme-background, none) center / cover, var(--room);
@@ -41,7 +41,7 @@
   pointer-events: auto;
 }
 
-.appFrame[data-rail-hidden] > .messagePlace {
+.appFrame:is([data-rail-hidden], [data-rail-over]) > .messagePlace {
   left: var(--spacing-frame-margin);
 }
 
@@ -108,7 +108,13 @@
   background: var(--phone-surface, var(--box));
   flex-direction: column;
   gap: 0;
+  min-height: 0;
   padding: 0;
+}
+
+/* The on-screen keyboard is open: the frame is what it leaves of the page (ui/keyboardView.ts), all of it for the content. */
+.phoneFrame[data-keyboard] > nav {
+  display: none;
 }
 
 .phoneFrame .contentBox {
@@ -121,43 +127,47 @@
 .phoneHeader {
   align-items: center;
   border-bottom: 1px solid var(--hairline);
+  box-sizing: border-box;
   display: flex;
   flex: none;
-  gap: var(--spacing-3);
-  min-height: 56px;
-  padding: 0 var(--spacing-phone-margin);
+  min-height: var(--spacing-phone-header);
+  /* The glyphs at the ends, not the 44px around them, stand on the margin. */
+  padding: 0 var(--spacing-1);
+  position: relative;
+  /* Over the content, for what hangs from the row. */
+  z-index: 8;
 }
 
-.phoneBrand {
-  display: inline-flex;
-}
-
-.phoneHeader > :last-child:not(.phoneBrand) {
-  margin-left: auto;
-}
-
-/* The avatar, which opens the account sheet. */
-.phoneHeader > [data-avatar] {
-  flex: none;
-}
-
-/* A screen's title and its way back (ui/phoneHeader.ts): what they stand for gives way while they are there. */
+/* The way back stands for the Menu button while it is there. */
 .phoneBack:empty,
-.phoneTitle:empty,
-.phoneBack:not(:empty) ~ button,
-.phoneTitle:not(:empty) ~ * {
+.phoneBack:not(:empty) ~ button {
   display: none;
 }
 
-.phoneTitle {
-  flex: 1;
-  min-width: 0;
+.phoneBack,
+.phoneHeader > button {
+  order: -3;
 }
 
-/* A button of the navigation floats over the content: it ends above it. */
-.phoneFrame .contentBox:has(~ nav [data-floating-action]) {
-  padding-bottom: var(--space-80);
-  scroll-padding-bottom: calc(var(--space-80) + var(--message-room));
+.phoneTitle {
+  flex: 1 1 0;
+  margin-left: var(--spacing-1);
+  min-width: 0;
+  order: -2;
+}
+
+/* An issue or page: the save dot stands right after where it is. */
+.phoneTitle:has([data-item-bar]) {
+  flex: 0 1 auto;
+}
+
+.phoneActions {
+  display: contents;
+}
+
+/* A cover lies behind a veil, so that the title stays legible. */
+:root[data-cover] .phoneHeader:has([data-cover-place]) {
+  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--theme-cover) center / cover, var(--box);
 }
 
 /* Between the content and the tab bar: it takes no room, and the message stands up from it. */
@@ -175,10 +185,6 @@
   width: 100%;
 }
 
-.phoneFrame:has(> nav [data-floating-action]) > .messagePlace {
-  bottom: max(var(--space-80), var(--space-12) + var(--bottom-bar-height));
-}
-
 /* The rail as a sheet: the menu surface sliding over the screen. */
 .railPanel.railSheet {
   background: var(--menu);
@@ -194,10 +200,6 @@
   z-index: 41;
 }
 
-.sheetGrab {
-  display: none;
-}
-
 @media (forced-colors: active) {
   .railPanel,
   .contentBox {
@@ -210,25 +212,54 @@
   transition: gap 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.appFrame:not(.phoneFrame) > .railPanel {
+.appFrame:not(.phoneFrame, [data-rail-over]) > .railPanel {
   overflow: hidden;
   transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1), padding 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.appFrame[data-rail-hidden] {
+.appFrame[data-rail-hidden]:not([data-rail-over]) {
   gap: 0;
 }
 
-.appFrame[data-rail-hidden] > .railPanel {
+.appFrame[data-rail-hidden]:not([data-rail-over]) > .railPanel {
   opacity: 0;
   padding-left: 0;
   padding-right: 0;
   width: 0;
 }
 
+/* A tablet: the rail is out of the row, and slides in over the content and its scrim. */
+.appFrame[data-rail-over] > .railPanel {
+  bottom: var(--spacing-frame-margin);
+  left: var(--spacing-frame-margin);
+  max-width: calc(100% - 2 * var(--spacing-frame-margin));
+  position: absolute;
+  top: var(--spacing-frame-margin);
+  transition: transform 200ms ease-out;
+  z-index: 41;
+}
+
+.appFrame[data-rail-over][data-rail-hidden] > .railPanel {
+  /* Its shadow as well. */
+  transform: translateX(calc(-100% - 2 * var(--spacing-frame-margin)));
+  /* Only on the way out: what comes in takes the focus at once. */
+  transition: transform 200ms ease-out, visibility 0s 200ms;
+  visibility: hidden;
+}
+
+/* At the right of the logo's row. */
+.railClose {
+  position: absolute;
+  right: var(--space-12);
+  top: var(--space-14);
+  z-index: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .appFrame:not(.phoneFrame),
-  .appFrame:not(.phoneFrame) > .railPanel {
+  .appFrame:not(.phoneFrame, [data-rail-over]) > .railPanel,
+  .appFrame[data-rail-over] > .railPanel,
+  .appFrame[data-rail-over][data-rail-hidden] > .railPanel {
     transition: none;
   }
 }
@@ -352,8 +383,8 @@
   top: var(--space-12);
 }
 
-/* Touch: the buttons are 44px high, in a strip of the same height. */
-@media (pointer: coarse) {
+/* A tablet and touch: the buttons are 44px high, in a strip of the same height. */
+@media (width <= 1024px), (pointer: coarse) {
   .topBar {
     padding-block: var(--space-8);
   }
@@ -399,7 +430,8 @@
 /*
  * Narrower still, the buttons take their own lines under what the screen is and
  * the toggles: the many of List and Board first (data-wraps-early), and sooner
- * while a filter adds its count and Clear. A wide font still leaves the title room.
+ * while a filter adds its count and Clear. A tablet's are fewer: only those with a
+ * filter on need it, late. A wide font still leaves the title room.
  */
 @container (width < 760px) {
   .topBarRow:has([data-wraps-early='filtered']) {
@@ -413,11 +445,22 @@
 }
 
 @container (width < 700px) {
-  .topBarRow:has([data-wraps-early]) {
+  .topBarRow:has([data-wraps-early='']) {
     flex-wrap: wrap;
   }
 
-  .topBarEnd:has([data-wraps-early]) {
+  .topBarEnd:has([data-wraps-early='']) {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+@container (width < 640px) {
+  .topBarRow:has([data-wraps-early='late']) {
+    flex-wrap: wrap;
+  }
+
+  .topBarEnd:has([data-wraps-early='late']) {
     flex-basis: 100%;
     order: 1;
   }

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
+import { expect, fn, screen } from 'storybook/test'
 import { framedInDocs } from '../../.storybook/decorators'
 import { PickerMenu } from './PickerMenu'
 import { PriorityIcon } from './PriorityIcon'
@@ -51,5 +51,16 @@ export const WithoutIcons: Story = {
     current: 'bug',
     options: [{ value: 'task', name: 'Task' }, { value: 'bug', name: 'Bug' }],
     children: 'Type: Bug',
+  },
+}
+
+/** On the phone: at the foot of the screen, from edge to edge. */
+export const Sheet: Story = {
+  args: { open: true, sheet: true },
+  globals: { viewport: { value: 'mobile2' } },
+  play: async () => {
+    const sheet = (await screen.findByRole('menu')).getBoundingClientRect()
+    await expect([sheet.left, Math.round(sheet.bottom), Math.round(sheet.width)]).toEqual([0, window.innerHeight, window.innerWidth])
+    for (const row of screen.getAllByRole('menuitemradio')) await expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(48)
   },
 }

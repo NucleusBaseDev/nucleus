@@ -77,22 +77,17 @@ function AreaLayout({ children }: { children: ReactNode }) {
     // On the way out the address already names the next screen.
     if (userId && path.startsWith('/settings/')) rememberSettingsEntry(userId, path)
   }, [userId, path])
-  if (phone) {
-    return (
-      <>
-        {path !== '/settings' && <BackToMenu />}
-        {children}
-      </>
-    )
-  }
+  // The screen is the same element at every width, so what is typed in it stays when the window changes. The phone has nothing beside it.
   return (
-    <div className={styles.area} data-fill-box="">
-      <ScreenHeader title="Settings" tile={false} area />
-      <div className={styles.columns}>
-        <div className={styles.side}>
-          <SettingsMenu />
-        </div>
-        <div className={styles.screen}>
+    <div className={phone ? undefined : styles.area} data-fill-box={phone ? undefined : ''}>
+      {phone ? path !== '/settings' && <BackToMenu /> : <ScreenHeader title="Settings" tile={false} area />}
+      <div className={phone ? undefined : styles.columns}>
+        {!phone && (
+          <div className={styles.side}>
+            <SettingsMenu />
+          </div>
+        )}
+        <div className={phone ? undefined : styles.screen}>
           {/* The strip names the area; each screen has its own title in the content. */}
           <TopBarContext.Provider value={null}>{children}</TopBarContext.Provider>
         </div>

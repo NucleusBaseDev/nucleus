@@ -28,7 +28,7 @@
   width: 100%;
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .fieldInput {
     min-height: var(--control-height, var(--spacing-touch-min));
   }

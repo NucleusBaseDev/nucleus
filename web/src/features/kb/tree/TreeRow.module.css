@@ -2,7 +2,7 @@
  * components.kb-tree.indent, as in the mockups: a root folder's
  * chevron sits on the Knowledge header's chevron (--tree-base from the edge),
  * so root glyphs sit one step in from the header; each level indents one step.
- * Rows are 26px, 5px above and below the name, and 44px on the phone and on touch. tree/dropTarget.ts places the drop
+ * Rows are 26px, 5px above and below the name, and 44px on the phone, on a tablet and on touch. tree/dropTarget.ts places the drop
  * line by the same numbers.
  */
 .treeRow {

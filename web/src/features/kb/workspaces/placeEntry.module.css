@@ -1,6 +1,6 @@
 /*
- * An entry that leads to a workspace or an organization, in the switcher, the
- * avatar menu and the phone's avatar sheet: the current one is marked. The pointer's or keyboard's choice keeps its own wash and ink.
+ * An entry that leads to a workspace or an organization, in the switcher and the
+ * avatar menu: the current one is marked. The pointer's or keyboard's choice keeps its own wash and ink.
  */
 .placeEntry[aria-current]:not([data-highlighted]) {
   background: var(--accent-soft);

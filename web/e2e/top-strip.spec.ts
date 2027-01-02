@@ -1,13 +1,14 @@
 import type { Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createPage, isPhone, isolatedOrg, uniq } from './kb-helpers.ts'
+import { cmd, createPage, isPhone, isTablet, isolatedOrg, uniq } from './kb-helpers.ts'
 import { activate, expect, routedTest, test } from './test.ts'
 
 // FEN-322, FEN-310: one strip at the top of every screen, with its title or path and its controls.
 
 const LONG = 'Renovation of the old lighthouse and both its sheds'.slice(0, 50)
 const box = async (l: Locator) => (await l.boundingBox())!
-const controls = (page: Page) => [page.getByTestId('view-switch'), page.getByTestId('filter-button'), page.getByTestId('sort-button'), page.getByTestId('group-button')]
+/** A tablet has Sort and Group in "⋯". */
+const controls = (page: Page) => ['view-switch', 'filter-button', ...(isTablet(page) ? ['view-more'] : ['sort-button', 'group-button'])].map((id) => page.getByTestId(id))
 
 async function setUp(page: Page, name = 'Frontend') {
   const org = await isolatedOrg(page.request, 'Strip')
@@ -23,7 +24,7 @@ async function setRail(page: Page, shown: boolean) {
   await expect.poll(async () => Math.round((await box(page.locator('#content'))).x)).toBe(shown ? 288 : 14)
 }
 
-test('a phone has the same title and controls at the top of the content, inside the screen', async ({ page }) => {
+test('a phone has the title or the key with its actions in one row, inside the screen', async ({ page }) => {
   test.skip(!isPhone(page), 'the computer has them in the strip')
   await page.setViewportSize({ width: 320, height: 640 })
   const { create, url } = await setUp(page, LONG)
@@ -36,12 +37,14 @@ test('a phone has the same title and controls at the top of the content, inside 
     }
   }
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(LONG)
-  await inside(page.getByRole('heading', { level: 1 }), page.getByTestId('view-switch'), page.getByTestId('filter-button'))
+  const header = page.getByTestId('phone-header')
+  await inside(page.getByRole('heading', { level: 1 }), page.getByTestId('view-switch'), page.getByTestId('filter-button'), page.getByTestId('view-more'))
+  expect((await box(header)).height).toBe(56)
   await activate(page.getByRole('link', { name: /Paint the shed/ }))
-  await expect(page.getByTestId('issue-position')).toHaveText('1 of 1')
   await expect(page.getByTestId('issue-key')).toHaveText(key)
-  await inside(page.getByTestId('issue-back'), page.getByTestId('issue-position'), page.getByTestId('item-more'), page.getByTestId('side-panel-toggle'))
-  await activate(page.getByTestId('issue-back'))
+  await inside(page.getByTestId('item-back'), page.getByRole('button', { name: 'Copy for agent', exact: true }), page.getByTestId('item-more'))
+  expect((await box(header)).height).toBe(56)
+  await activate(page.getByTestId('item-back'))
   await expect(page).toHaveURL(new RegExp(`${url}$`))
 })
 
@@ -81,10 +84,11 @@ test.describe('on the computer', () => {
         root.style.setProperty('--theme-cover', on ? 'linear-gradient(red, blue)' : 'none')
       }, [cover, wideFont])
       for (const width of [600, 1024, 1060, 1600]) {
-        for (const shown of [true, false]) {
+        for (const shown of width > 1024 ? [true, false] : [false]) {
           const at = `${width}px, rail ${shown ? 'shown' : 'hidden'}${cover ? ', cover' : ''}${wideFont ? ', wide font' : ''}`
           await page.setViewportSize({ width, height: 900 })
-          await setRail(page, shown)
+          if (width > 1024) await setRail(page, shown)
+          else await expect(page.getByTestId('view-more')).toBeVisible()
           const main = await box(page.locator('#content'))
           const parts = [title, ...controls(page), page.getByTestId('filter-clear')]
           const boxes = await Promise.all(parts.map(box))

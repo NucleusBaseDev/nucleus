@@ -1,7 +1,8 @@
-import { useRef, type ReactNode, type RefObject } from 'react'
+import { useContext, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { classes } from './classes'
 import { useHeadingFocus, useInitialHeadingFocus } from './focus'
+import { PhoneHeaderContext } from './phoneHeader'
 import { useTopBar } from './topBar'
 import displayTitle from './displayTitle.module.css'
 import styles from './ScreenHeader.module.css'
@@ -11,12 +12,12 @@ export type ScreenHeaderProps = {
   id?: string
   /** The screen's name, its h1. In the strip it is shortened, and whole in its tooltip. */
   title: string
-  /** A few words after the title, such as "5 open". They give way before the title does. */
+  /** A few words after the title, such as "5 open". They give way before the title does; the phone only says them. */
   summary?: ReactNode
   summaryTestId?: string
   /** False for a screen that isn't about the workspace or project whose tile the strip shows. */
   tile?: boolean
-  /** The name of an area whose screens have headings of their own, such as Settings: no heading, and only in the strip. */
+  /** The name of an area whose screens have headings of their own, such as Settings: no heading, and not on the phone. */
   area?: boolean
   /** Shows the theme's cover behind it, under a veil. */
   cover?: boolean
@@ -28,24 +29,30 @@ export type ScreenHeaderProps = {
   focus?: 'always' | 'once' | 'never'
   /** For a screen that moves the focus to its heading itself. */
   headingRef?: RefObject<HTMLHeadingElement | null>
-  /** The screen's controls, at the right; on the phone after the title. */
+  /** The screen's controls, at the right. The phone's row has room for three icon buttons. */
   children?: ReactNode
 }
 
 /**
- * The header of a screen that has a title (DESIGN components.top-strip;
- * FEN-322): in the frame's top strip, or at the top of the content where there
- * is none, on the phone.
+ * The header of a screen that has a title (DESIGN components.top-strip,
+ * components.phone-header; FEN-322): in the frame's top strip, or in
+ * the phone's header row.
  */
 export function ScreenHeader({ tile = true, cover = false, children, ...what }: ScreenHeaderProps) {
   const bar = useTopBar()
+  const phone = useContext(PhoneHeaderContext)
   if (!bar) {
     if (what.area) return null
+    // Outside the frame, such as in the plain shell, it is a part of the content.
+    if (!phone) return <header className={styles.onPhone}><What {...what} />{children}</header>
     return (
-      <header className={styles.inContent} data-cover-place={cover || undefined}>
-        <What {...what} />
-        {children}
-      </header>
+      <>
+        {phone.title && createPortal(
+          <div className={styles.onPhone} data-cover-place={cover || undefined}><What {...what} tooltip /></div>,
+          phone.title,
+        )}
+        {phone.actions && children && createPortal(children, phone.actions)}
+      </>
     )
   }
   return (

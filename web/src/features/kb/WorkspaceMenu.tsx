@@ -4,8 +4,10 @@ import { useRef, useState } from 'react'
 import { useCan } from '../../data/access'
 import { useKbContext } from '../../data/kbContext'
 import { classes } from '../../ui/classes'
+import { HeaderLogo } from '../../ui/ContextLogo'
 import { keepMovedFocus } from '../../ui/focus'
 import { PlusIcon, SearchIcon, UpDownIcon } from '../../ui/icons'
+import { useIsPhone } from '../../ui/useIsPhone'
 import { NewWorkspaceDialog } from './workspaces/NewWorkspaceDialog'
 import { PlaceName } from './workspaces/PlaceName'
 import { WorkspaceTile } from './workspaces/WorkspaceTile'
@@ -25,6 +27,7 @@ import styles from './WorkspaceMenu.module.css'
 export function ContextSwitcher() {
   const { orgId, org, ws } = useKbContext()
   const admin = useCan(orgId, {}, 'admin')
+  const phone = useIsPhone()
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const needle = filter.trim().toLowerCase()
@@ -41,7 +44,8 @@ export function ContextSwitcher() {
         if (!o) setFilter('')
       }}>
         <DropdownMenu.Trigger className={styles.contextRow} data-focus-ring="inset" aria-label={`Workspace: ${ws.name} in ${org.name}, switch workspace`} data-testid="context-row">
-          <WorkspaceTile className={styles.contextTile} id={ws.id} name={ws.name} size={28} />
+          {/* The phone has no room for the logo in its header. */}
+          {phone ? <HeaderLogo at={{ orgId, workspaceId: ws.id }} name={ws.name} /> : <WorkspaceTile className={styles.contextTile} id={ws.id} name={ws.name} size={28} />}
           <span className={styles.contextText}>
             <span className={styles.contextOrg} data-testid="context-org">{org.name}</span>
             <span className={styles.contextWorkspace} data-testid="workspace-name">{ws.name}</span>

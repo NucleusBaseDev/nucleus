@@ -63,6 +63,28 @@ it('goes back to the old value when the server refuses one, and says why', () =>
   expect(control('Start').getAttribute('aria-invalid')).toBeNull()
 })
 
+it('saves what is typed in a field that goes away with its column, once', () => {
+  const noted = { ...project, attributes: [{ id: 'a4', name: 'Place', type: 'text', options: [] }] } as unknown as ProjectRow
+  const at = (custom: object) => <>{customFields({ orgId: 'o', issue: { id: 'i', custom } as unknown as IssueRow, project: noted, canEdit: true }).map((f) => <Fragment key={f.id}>{f.node}</Fragment>)}</>
+  const { rerender, unmount } = render(at({ Place: 'Shed' }))
+  const field = () => screen.getByRole('textbox', { name: 'Place' })
+  fireEvent.change(field(), { target: { value: 'Gar' } })
+  // Someone else changed it meanwhile: theirs shows, and what was typed over the old one isn't sent.
+  rerender(at({ Place: 'Roof' }))
+  expect((field() as HTMLInputElement).value).toBe('Roof')
+  expect(issues.setAttribute).not.toHaveBeenCalled()
+  fireEvent.change(field(), { target: { value: 'Garden' } })
+  unmount()
+  expect(issues.setAttribute.mock.calls).toEqual([['o', 'i', 'a4', 'Garden']])
+})
+
+it('leaves an unchanged field that goes away alone', () => {
+  const noted = { ...project, attributes: [{ id: 'a4', name: 'Place', type: 'text', options: [] }] } as unknown as ProjectRow
+  const { unmount } = render(<>{customFields({ orgId: 'o', issue: { id: 'i', custom: { Place: 'Shed' } } as unknown as IssueRow, project: noted, canEdit: true }).map((f) => <Fragment key={f.id}>{f.node}</Fragment>)}</>)
+  unmount()
+  expect(issues.setAttribute).not.toHaveBeenCalled()
+})
+
 it('still shows someone who left the project', () => {
   render(view({ Lead: 'gone' }))
   expect(control('Lead').textContent).toBe('Former member')

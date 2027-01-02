@@ -14,7 +14,7 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-9 | phone-frame.spec.ts, grants.spec.ts, deactivate.spec.ts | Change the signed-in password and reset another user’s password. Sign in with the reset password. Deactivate another user from their row, confirm, and activate them again. |
 | FR-10, FR-12, FR-13 | grants.spec.ts, phone-frame.spec.ts | Grant Read-only, inspect Members for hidden root, open shared content without write actions, revoke and verify lost access. |
 | FR-11 | grants.spec.ts | Toggle permission to create organizations on and off in Users. |
-| FR-11 | organizations.spec.ts | From the avatar in the navigation and from the avatar sheet, switch to another organization and back: each opens at the workspace used last there. Scroll a long list. With one organization there is no list. |
+| FR-11 | organizations.spec.ts | From the avatar in the menu, switch to another organization and back: each opens at the workspace used last there. Scroll a long list. With one organization there is no list. |
 | FR-14 | workspaces.spec.ts, settings.spec.ts | Create and switch workspaces, turn off Knowledge with confirmation and check the saved value. |
 | FR-15 | issues.spec.ts | Choose New project from the project menu and open the new list. |
 | FR-16 | settings.spec.ts | Save a status template and check the statuses copied into a new project. |
@@ -33,18 +33,20 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-35, FR-38 | tags.spec.ts, templates.spec.ts | Save a folder purpose, mark Non-AI and check the inherited tag on a page. |
 | FR-36 | templates.spec.ts | Mark a page as a template and choose it to create another page. |
 | FR-37, FR-65 | tokens.spec.ts | Expand Skills and open the same page returned by skill_get. |
-| FR-39, FR-40 | phone-frame.spec.ts, filters.spec.ts, large-projects.spec.ts | Tap New issue, verify input focus, submit a title, open its row and use Back to recover the list. In a project of 1,200 issues, tap Next issue and verify the position and the counts. |
-| FR-41 | attributes.spec.ts, issues.spec.ts | Pick an assignee and label, change status and inspect the phone attribute row. |
+| FR-31, FR-39 | phone-add.spec.ts | Tap + on every screen. Add an issue, also to another project, and open it from the message. Add a page to the open page's folder and to Home. With read access only there is no +. Check that five items fit at 320 px, that nothing covers the content, and that an open keyboard takes the place of the tab bar. |
+| FR-39, FR-40 | phone-frame.spec.ts, filters.spec.ts, large-projects.spec.ts | Tap + and New issue, verify input focus, submit a title, open its row and use Back to recover the list. In a project of 1,200 issues, tap Next issue in the ⋯ menu and verify the position and the counts. |
+| FR-41 | attributes.spec.ts, issues.spec.ts | Pick an assignee and label, change status and open the attributes from the ⋯ menu. |
 | FR-42, FR-43 | subissues-links.spec.ts | Open a child, return to its parent and manage typed links. |
 | FR-42, FR-46 | nesting.spec.ts | Read nested rows at the indent; tap a parent's arrow to hide and show its sub-issues. |
 | FR-44, FR-45 | catalog.spec.ts, settings-order.spec.ts | Save project statuses, types and labels and inspect the catalog; drag a status into place with a finger. |
 | FR-46 | board.spec.ts | Swipe columns, hold a card for its menu and drag to a tab. Sorted by Manual, hold and drag a card within its column. |
-| FR-47 | filters.spec.ts | Tap filter, sort and group choices and verify the remembered view. |
+| FR-47 | filters.spec.ts, project-looks.spec.ts | Tap Filter, and Sort and Group in the ⋯ menu, and verify the remembered view. Take a filter off with its chip. |
+| FR-81 | phone-add.spec.ts | Open every menu and picker and check that each row is 44 px high and none reaches over another. |
 | FR-48 | comments.spec.ts | Post a comment, trash it and undo. Check the activity and agent author. |
 | FR-49 | custom-attributes.spec.ts | Define attributes, verify values and delete a definition with confirmation. |
-| FR-50, FR-51 | today.spec.ts | Sign in to Today, choose a project, add an issue, retry a failed save and mark it done. |
+| FR-50, FR-51 | today.spec.ts, today-groups.spec.ts | Sign in to Today, turn on All workspaces in the ⋯ menu, change a status in place and undo it. |
 | FR-52, FR-53 | search.spec.ts | Open Search, filter by kind and project and open a matching result. |
-| FR-54, FR-55 | phone-frame.spec.ts | Open Command palette from the avatar, cancel to restore focus, select a page and run Show shortcuts. Toggle single keys and reload. |
+| FR-54, FR-55 | phone-frame.spec.ts | Open Command palette from the menu, cancel to restore focus, select a page and run Show shortcuts. Toggle single keys and reload. |
 | FR-56, FR-57 | tokens.spec.ts | Create and copy a token, use it over MCP, check last use and revoke it. |
 | FR-58, FR-59, FR-61 | tokens.spec.ts | Open an agent-created issue and an agent-edited page from the list and tree. Check the description and section content. |
 | FR-60 | kb.spec.ts, history.spec.ts | Reload from a stale-write notice and open the rejected draft in History. |
@@ -56,7 +58,7 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-70 | activity.spec.ts | Filter the feed, clear it, open a result and revert a change. |
 | FR-71 | audit.spec.ts | Open Settings › Audit log and find sign-in and organization creation events. |
 | FR-72, FR-73, FR-75 | settings.spec.ts | Choose a workspace preset, switch the preview to Dark, apply, reload and reset to the inherited defaults. |
-| FR-74 | settings.spec.ts | Save a workspace name, switch Allow project logos, upload a logo, verify it in the phone header, and remove it. |
+| FR-74 | settings.spec.ts | Save a workspace name, switch Allow project logos, upload a logo, verify it in the menu, and remove it. |
 | FR-76, FR-77 | phone-frame.spec.ts | In Settings › Appearance, choose Dark and enable safe mode. Reload to check persistence. |
 | FR-78, FR-79, FR-80 | phone-frame.spec.ts | Cross the 600 px breakpoint, check full width, open and close the drawer, verify focus and navigate by the visible bottom bar. |
 | FR-81 | phone-frame.spec.ts, pwa.spec.ts | Navigate by touch. Check standalone launch metadata, icons, authenticated start and shell caching under FEN-94. |

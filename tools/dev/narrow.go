@@ -19,21 +19,21 @@ import (
 // .spec.ts). A folder not in narrowFeatures is listed because it imports one
 // that is.
 var featureSpecs = map[string][]string{
-	"activity": {"accessibility", "activity", "dates", "phone-frame", "rail", "tab-titles", "top-strip"},
+	"activity": {"accessibility", "activity", "dates", "phone-add", "phone-frame", "rail", "tablet", "tab-titles", "top-strip"},
 	"audit":    {"audit"},
 	"auth":     {"accessibility", "auth", "managers"},
-	"edit":     {"choices", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "outline"},
+	"edit":     {"choices", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "outline", "tablet"},
 	"files":    {"files"},
-	"history":  {"choices", "history", "text-width"},
+	"history":  {"choices", "history", "tablet", "text-width"},
 	"issues": {"accessibility", "attributes", "board", "board-work", "catalog", "check-screen", "choices", "comments", "content-layout", "copy-for-agent", "custom-attributes", "dates", "editing-layout", "empty-columns", "filters", "issue-history", "issue-sections",
-		"issues", "item-looks", "item-scroll", "large-projects", "list-board-width", "list-order", "nesting", "phone-rows", "project-looks", "subissues-links", "text-width", "top-strip", "undo"},
-	"kb":       {"accessibility", "choices", "content-layout", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "kb", "organizations", "outline", "phone-frame", "rail", "tags", "templates", "text-width", "undo", "workspaces"},
+		"issues", "item-looks", "item-scroll", "large-projects", "list-board-width", "list-order", "nesting", "phone-add", "phone-rows", "project-looks", "subissues-links", "tablet", "text-width", "top-strip", "undo"},
+	"kb":       {"accessibility", "choices", "content-layout", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "kb", "organizations", "outline", "phone-add", "phone-frame", "rail", "tablet", "tags", "templates", "text-width", "undo", "workspaces"},
 	"links":    {"accessibility", "issue-sections", "links", "subissues-links"},
 	"meta":     {"dates", "editing-layout", "issue-sections"},
-	"palette":  {"copy-for-agent", "focus", "organizations", "palette", "phone-frame", "shortcuts"},
-	"search":   {"accessibility", "phone-frame", "phone-rows", "rail", "search", "tab-titles", "top-strip"},
-	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "deactivate", "focus", "grants", "managers", "organizations", "phone-frame", "settings", "settings-area", "settings-hit-areas", "settings-looks", "settings-order", "shortcuts", "templates", "today-groups", "tokens", "trash"},
-	"today":    {"accessibility", "auth", "check-screen", "list-board-width", "phone-frame", "phone-rows", "rail", "today", "today-groups", "today-looks", "top-strip", "undo"},
+	"palette":  {"copy-for-agent", "focus", "organizations", "palette", "phone-add", "phone-frame", "shortcuts"},
+	"search":   {"accessibility", "phone-add", "phone-frame", "phone-rows", "rail", "search", "tablet", "tab-titles", "top-strip"},
+	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "deactivate", "focus", "grants", "managers", "organizations", "phone-add", "phone-frame", "settings", "settings-area", "settings-hit-areas", "settings-looks", "settings-order", "shortcuts", "tablet", "templates", "today-groups", "tokens", "trash"},
+	"today":    {"accessibility", "auth", "check-screen", "list-board-width", "phone-add", "phone-frame", "phone-rows", "rail", "tablet", "today", "today-groups", "today-looks", "top-strip", "undo"},
 	"trash":    {"not-found", "settings-area", "trash"},
 	"undo":     {"check-screen", "undo"},
 }
@@ -58,7 +58,7 @@ var narrowFeatures = map[string][]string{
 var narrowPackages = map[string][]string{
 	"history": {"activity", "comments", "history", "issue-history", "trash"},
 	"links":   {"links", "subissues-links"},
-	"search":  {"palette", "phone-frame", "search"},
+	"search":  {"palette", "phone-add", "phone-frame", "search"},
 }
 
 // wholeSuiteSpecs belong to no area above: they cover shared code (the

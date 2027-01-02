@@ -33,7 +33,7 @@
   white-space: nowrap;
 }
 
-@media (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .input,
   .list [role='option'] {
     min-height: var(--spacing-touch-min);

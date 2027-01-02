@@ -172,8 +172,8 @@ test('the feed opens as a panel over the current page', async ({ page }) => {
   const panel = page.getByTestId('activity-panel')
   await expect(panel).toBeVisible()
   await expect(panel.getByTestId('activity-row').filter({ hasText: name })).toContainText('did 3 things to')
-  // The page stays where it was underneath.
-  await expect(page).toHaveURL(new RegExp(`/page/${pid}$`))
+  // The screen stays where it was underneath. A phone's menu opens from Today, not from a page.
+  await expect(page).toHaveURL(isPhone(page) ? /\/today$/ : new RegExp(`/page/${pid}$`))
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
 })
@@ -278,9 +278,10 @@ test('on the phone every filter in the sheet opens its menu in front', async ({ 
     const r = el.getBoundingClientRect()
     return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
   })).toBe(true)
-  const check = async (place: Locator) => {
+  /** `controls` holds the filter button and the chips: the screen has them in its header, outside the list. */
+  const check = async (place: Locator, controls: Locator | Page = place) => {
     await expect(place.getByTestId('activity-row')).toHaveCount(4)
-    await activate(place.getByTestId('activity-filter-button'))
+    await activate(controls.getByTestId('activity-filter-button'))
     const filters = page.getByTestId('activity-filter-sheet').locator('[aria-haspopup="menu"]')
     await expect(filters).toHaveCount(8)
     for (const filter of await filters.all()) {
@@ -295,11 +296,11 @@ test('on the phone every filter in the sheet opens its menu in front', async ({ 
     await activate(page.getByTestId('activity-filter-itemKind'))
     await activate(page.getByRole('menuitemradio', { name: 'Issues' }))
     await activate(page.getByRole('button', { name: 'Done' }))
-    await expect(place.getByTestId('activity-chip-itemKind')).toHaveText('Issues')
+    await expect(controls.getByTestId('activity-chip-itemKind')).toHaveText('Issues')
     await expect(place.getByTestId('activity-row')).toHaveCount(1)
   }
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/activity`)
-  await check(page.getByTestId('activity-screen'))
+  await check(page.getByTestId('activity-screen'), page)
   // And over the panel, which is a sheet itself.
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
   const nav = await openRail(page)

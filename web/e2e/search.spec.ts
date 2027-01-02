@@ -46,22 +46,38 @@ test('search finds pages and issues as you type, filters them and opens one', { 
   await expect(line('Tune the').getByTestId('status-icon')).toHaveAttribute('data-category', 'unstarted')
   await expect(page).toHaveURL(/\/search\?q=/)
 
+  // A phone has them in a sheet.
+  const openFilters = async () => { if (isPhone(page)) await activate(page.getByTestId('search-filter-button')) }
+  const closeFilters = async () => {
+    if (!isPhone(page)) return
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('search-filter-sheet')).toHaveCount(0)
+  }
+
   // Pages only, then back to both.
+  await openFilters()
   await activate(page.getByTestId('search-filter-kind'))
   await activate(page.getByRole('menuitemradio', { name: 'Pages', exact: true }))
+  await closeFilters()
   await expect(results).toHaveCount(1)
   await expect(results.first()).toContainText(`${word} handbook`)
+  await openFilters()
   await activate(page.getByTestId('search-clear'))
+  await closeFilters()
   await expect(results).toHaveCount(3)
 
   // The project filter keeps its two issues.
+  await openFilters()
   await activate(page.getByTestId('search-filter-project'))
   const projectMenu = page.getByTestId('search-filter-project-menu')
   await projectMenu.getByRole('combobox').fill(`Find ${prefix}`)
   await activate(projectMenu.getByRole('option', { name: `Find ${prefix}` }))
   await page.keyboard.press('Escape')
+  await closeFilters()
   await expect(results).toHaveCount(2)
+  await openFilters()
   await activate(page.getByTestId('search-clear'))
+  await closeFilters()
 
   // An issue key finds its issue.
   await input.fill(`${prefix.toLowerCase()}-2`)

@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { choose } from './control-helpers.ts'
-import { cmd, firstOrg, isPhone, itemAction, openRail } from './kb-helpers.ts'
+import { closeAttributes, cmd, firstOrg, isPhone, itemAction, openAttributes, openRail } from './kb-helpers.ts'
 
 // FEN-33 / BEN-3: root adds users in Settings › Users; a user with no role
 // sees the "no access yet" state; a Read-only user reads a page with no edit
@@ -94,10 +94,12 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Shared work', keyPrefix: 'SHR' }, base)
   const issue = await cmd<{ id: string; key: string }>(page.request, 'issues.CreateIssue', { orgId, issueId: uuidv7(), projectId: project.id, title: 'Ranked', type: 'Bug', priority: 'high' }, base)
   await reader.goto(`${base}/o/${orgId}/issue/${issue.key}`)
+  await openAttributes(reader)
   await expect(reader.getByTestId('issue-priority-readonly')).toContainText('High', { timeout: 10_000 })
   await expect(reader.getByTestId('issue-type-readonly')).toContainText('Bug')
   await expect(reader.getByTestId('issue-priority')).toHaveCount(0)
   await expect(reader.getByTestId('issue-type')).toHaveCount(0)
+  await closeAttributes(reader)
   await reader.keyboard.press('p')
   await reader.keyboard.press('t')
   await expect(reader.getByTestId('priority-menu')).toHaveCount(0)

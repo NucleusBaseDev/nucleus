@@ -28,16 +28,6 @@ export const FoldColumnIcon = (p: P) => (
     <path d="M4 12h6M7 9l3 3-3 3M20 12h-6M17 9l-3 3 3 3" />
   </Icon>
 )
-export const CollapseAllIcon = (p: P) => (
-  <Icon {...p}>
-    <path d="M4 12h16M8 4l4 4 4-4M8 20l4-4 4 4" />
-  </Icon>
-)
-export const ExpandAllIcon = (p: P) => (
-  <Icon {...p}>
-    <path d="M4 12h16M8 8l4-4 4 4M8 16l4 4 4-4" />
-  </Icon>
-)
 export const UserIcon = (p: P) => (
   <Icon {...p}>
     <circle cx="12" cy="8" r="4" />
@@ -228,6 +218,18 @@ export const GripIcon = (p: P) => (
 export const MenuIcon = (p: P) => (
   <Icon {...p}>
     <path d="M4 7h16M4 12h16M4 17h16" />
+  </Icon>
+)
+export const ListIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+  </Icon>
+)
+/** The command palette: a prompt. */
+export const CommandIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3.5" y="5" width="17" height="14" rx="3" />
+    <path d="m7.5 10 2.5 2.5L7.5 15M12.5 15h4" />
   </Icon>
 )
 export const CloseIcon = (p: P) => (

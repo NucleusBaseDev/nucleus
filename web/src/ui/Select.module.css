@@ -54,7 +54,7 @@
   position: absolute;
 }
 
-@media (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .list .option {
     min-height: var(--spacing-touch-min);
   }

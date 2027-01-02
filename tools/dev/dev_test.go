@@ -622,6 +622,7 @@ func TestShotOptions(t *testing.T) {
 		{[]string{"--screens", "home,issue"}, []string{"home", "issue"}, []string{"light"}, []string{"desktop"}},
 		{[]string{"--screens", "all"}, shotScreens, shotThemes, shotViewports},
 		{[]string{"--screens", "all", "--themes", "dark", "--viewports", "phone"}, shotScreens, []string{"dark"}, []string{"phone"}},
+		{[]string{"--screens", "rail", "--viewports", "tablet"}, []string{"rail"}, []string{"light"}, []string{"tablet"}},
 	} {
 		opts, err := shotOptions(tt.args, io.Discard)
 		if err != nil {

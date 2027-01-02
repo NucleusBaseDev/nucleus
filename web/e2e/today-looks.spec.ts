@@ -38,7 +38,7 @@ const lines = (target: Locator) => target.evaluate((el) => {
   return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
 })
 
-test('Today on the phone: room for titles, a short scope switch and the whole watermark', async ({ page: root, browser, baseURL }) => {
+test('Today on the phone: room for titles, the scope in the menu and the whole watermark', async ({ page: root, browser, baseURL }) => {
   const { ctx, page } = await memberToday(root.request, browser, baseURL, 390)
   const title = page.getByTestId('row-title').filter({ hasText: 'Ship the priority field' })
   const mark = page.getByTestId('today-watermark')
@@ -49,19 +49,18 @@ test('Today on the phone: room for titles, a short scope switch and the whole wa
     expect(await lines(title), `title lines at ${width}`).toBeLessThanOrEqual(2)
     // A very long one is cut after its second line.
     expect((await page.getByTestId('row-title').filter({ hasText: longTitle }).boundingBox())!.height).toBeLessThanOrEqual(50)
-    // FEN-250: inside the screen, above the tab bar and clear of the floating button.
+    // FEN-250: inside the screen, above the tab bar and its +.
     const m = (await mark.boundingBox())!
-    const button = (await tabs.getByRole('button', { name: 'New issue' }).boundingBox())!
+    const button = (await tabs.getByRole('button', { name: 'New', exact: true }).boundingBox())!
     expect(m.x, `watermark at ${width}`).toBeGreaterThanOrEqual(0)
     expect(m.x + m.width).toBeLessThanOrEqual(width)
     expect(m.y + m.height).toBeLessThanOrEqual((await tabs.boundingBox())!.y)
     expect(m.y + m.height).toBeLessThanOrEqual(button.y)
   }
-  // FEN-248
-  const scope = page.getByRole('switch', { name: 'All workspaces' })
-  expect(await scope.innerText()).toBe('All')
-  // FEN-244
-  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toHaveCSS('font-size', '28px')
+  await activate(page.getByTestId('phone-header').getByRole('button', { name: 'More actions' }))
+  await expect(page.getByRole('menuitemcheckbox', { name: 'All workspaces' })).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('phone-header').getByRole('heading', { name: 'Today', exact: true })).toHaveCSS('font-size', '21px')
   await ctx.close()
 })
 

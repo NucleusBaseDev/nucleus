@@ -19,7 +19,7 @@ const settle = () => act(() => new Promise((done) => setTimeout(done, 0)))
 /** Synchronous, so no timer runs between one press and the next. */
 const press = (el: Element, key: string) => act(() => void fireEvent.keyDown(el, { key }))
 
-const Bar = () => <FilterBar view={DEFAULT_VIEW} project={project} mode="board" allFolded={false} onView={() => {}} onMode={() => {}} />
+const Bar = () => <FilterBar filterButton={{ current: null }} view={DEFAULT_VIEW} project={project} mode="board" allFolded={false} onView={() => {}} onMode={() => {}} />
 
 function Card() {
   const [open, setOpen] = useState(false)
