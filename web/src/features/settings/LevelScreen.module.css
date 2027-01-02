@@ -1,0 +1,67 @@
+/* The level path, and at its end what the levels do. */
+.pathRow {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: space-between;
+}
+
+/* Two classes, to win over a menu's own room. */
+.levelHelp[role='dialog'] {
+  color: var(--ink-2);
+  font-size: var(--text-ui);
+  line-height: var(--line-ui);
+  max-width: 320px;
+  padding: var(--space-12) var(--space-14);
+}
+
+.levelHelp > p {
+  margin: 0;
+}
+
+/* Tells members that root can open the organization; small, and always there. */
+.rootAccessNote {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+  margin: 0 0 var(--space-8);
+}
+
+/* Desktop: this screen's fields and rows are lower, so more settings fit. Dialogs and menus open outside it. */
+@media (width >= 600px) and (pointer: fine) {
+  .levelSettings {
+    --control-height: 36px;
+  }
+}
+
+/* Its rows follow its width, not the window's. */
+.settingList {
+  container-type: inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.megabytesRow {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+}
+
+/* Two classes, to win over .fieldInput. */
+.megabytesRow .megabytesInput {
+  margin: 0;
+  width: 120px;
+}
+
+.megabytesUnit {
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+.saveBar {
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: flex-end;
+  margin-top: var(--spacing-3);
+}

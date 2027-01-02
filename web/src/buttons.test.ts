@@ -64,7 +64,7 @@ const ALLOWED: Allowed = [
   { why: 'a field that opens its list or its calendar', of: ['ui/DatePicker.tsx fieldInput fieldButton', 'ui/Select.tsx fieldInput fieldButton'], outline: true },
   { why: 'the status icon of a row, which opens the statuses', of: ['ui/IssueLine.tsx button'] },
   { why: 'a picture: the avatar, and Play on a video', of: ['editor/nodes/VideoEmbedView.tsx videoPlay', 'features/kb/rail/AvatarMenu.tsx userAvatar', 'ui/AccountAppearance.tsx userAvatar'] },
-  { why: 'the handle of a block, a table row or a column', of: ['editor/ActionMenu.tsx (no class)', 'editor/BlockHandle.tsx grip', 'editor/nodes/TableView.tsx cellButton'] },
+  { why: 'the handle of a block, a table row, a column or a row of a list', of: ['editor/ActionMenu.tsx (no class)', 'editor/BlockHandle.tsx grip', 'editor/nodes/TableView.tsx cellButton', 'features/settings/EditList.tsx handle'] },
   { why: 'the formatting toolbar', of: ['editor/Toolbar.tsx toolbarButton textButton', 'editor/Toolbar.tsx toolbarButton'] },
   { why: 'a main button with a size or a motion of its own: sign in, and New issue over the phone tabs', of: ['features/auth/Login.module.css submitButton', 'features/kb/PhoneNavigation.module.css newIssue'] },
   { why: 'its look comes from whoever uses it, and is checked there', of: ['ui/PickerMenu.tsx (no class)'] },

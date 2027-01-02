@@ -4,6 +4,7 @@ import { useCan } from '../../data/access'
 import { isNotFound } from '../../data/client'
 import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
 import { useLiveUpdates } from '../../data/live'
+import { rememberWorkspace } from '../../data/lastWorkspace'
 import { useOrg, useOrgs, useSession } from '../../data/queries'
 import { useSingleKeyShortcuts, useSingleKeysOn } from '../../data/preferences'
 import { Button } from '../../ui/Button'
@@ -41,9 +42,10 @@ const NO_WORKSPACES: never[] = []
  * box) for its first workspace. A `standalone` screen
  * (personal settings) is not about the organization's content: it shows
  * whatever the KB switch says, and in the plain shell if the organization
- * can't be read.
+ * can't be read. It may name the workspace it is about; the address names it
+ * for every other screen.
  */
-export function KbLayout({ orgId, standalone, children }: { orgId: string; standalone?: boolean; children: ReactNode }) {
+export function KbLayout({ orgId, standalone, workspaceId: about, children }: { orgId: string; standalone?: boolean; workspaceId?: string; children: ReactNode }) {
   const org = useOrg(orgId)
   const userId = useSession().data?.user?.id
   const shortcuts = useSingleKeyShortcuts(userId)
@@ -67,11 +69,23 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const routeWs = useRouterState({ select: (s) => (s.location.pathname.match(/\/w\/([^/]+)(?:\/|$)/) ?? [])[1] })
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const searchWs = useRouterState({ select: (s) => s.location.pathname.endsWith('/search') ? s.location.state.searchWorkspaceId : undefined })
-  const workspaceId = routeWs ?? pageWs ?? openedProject?.workspaceId ?? searchWs
+  const named = routeWs ?? pageWs ?? openedProject?.workspaceId ?? searchWs ?? about
+  // On the way out of the organization the address already names another screen: this one stays in its workspace until it goes.
+  const leaving = !standalone && pathname.split('/')[2] !== orgId
+  const [last, setLast] = useState(named)
+  if (!leaving && last !== named) setLast(named)
+  const workspaceId = leaving ? last : named
   const ws = org.data?.workspaces.find((w) => w.id === workspaceId) ?? org.data?.workspaces[0]
+  const atStart = pathname.replace(/\/$/, '') === '/o/' + orgId
+  // The workspace in use, for the next time this organization opens; a screen that names none, such as Search, says nothing.
+  const used = !standalone && !leaving && (atStart || ws?.id === named) ? ws?.id : undefined
+  useEffect(() => {
+    if (userId && used) rememberWorkspace(userId, orgId, used)
+  }, [userId, orgId, used])
+  const orFirst = useRouterState({ select: (s) => !!s.location.state.orFirstWorkspace })
   useIssueAnnouncements(orgId)
   useUndoRefusals(orgId)
-  const onToday = pathname.endsWith('/today') || pathname.replace(/\/$/, '') === '/o/' + orgId
+  const onToday = pathname.endsWith('/today') || atStart
   const scopeKey = onToday && ws ? pathname.replace(/\/$/, '') + '/' + ws.id : ''
   const [scope, setScope] = useState({ key: scopeKey, all: false })
   if (scope.key !== scopeKey) setScope({ key: scopeKey, all: false })
@@ -85,12 +99,14 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   // is pending: navigation would otherwise remember the wrong workspace.
   if (org.isPending || (!!userId && shortcuts.isPending) || (prefix && !openedProject && projectsPending)) return <BrandedLoader />
   if (!ctx) {
-    if (standalone) return <Shell palette={<Palette />}>{children}</Shell>
+    if (standalone) return <Shell palette={<Palette />} wide>{children}</Shell>
     if (org.isError && !isNotFound(org.error)) return <LoadError onRetry={() => void org.refetch()} />
     return <NotFoundScreen notIn={orgId} />
   }
   // A workspace this user can't see (or that is gone): never another one's content under its address.
-  const unknownWorkspace = !!routeWs && routeWs !== ctx.ws.id
+  const unknownWorkspace = !leaving && !!routeWs && routeWs !== ctx.ws.id
+  // Except for an organization that opened at the workspace used last there, which is gone.
+  if (unknownWorkspace && orFirst) return <Navigate to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ctx.ws.id }} replace />
   const at = { orgId, workspaceId: ctx.ws.id, projectId: openedProject?.id }
   const showBranding = !standalone && (!prefix || !!openedProject) && (!pageId || !!pageWs) &&
     (!workspaceId || ctx.ws.id === workspaceId)

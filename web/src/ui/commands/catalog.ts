@@ -18,6 +18,8 @@ export type CommandDef = {
   chord?: string
   /** Offered in the palette while bound. */
   palette?: boolean
+  /** Only once something is typed: one of many, which would crowd the list of commands. */
+  whenTyped?: boolean
   /** Rests in edit mode, where the panels toggle by clicking only (FEN-25). */
   restsInEdit?: boolean
 }

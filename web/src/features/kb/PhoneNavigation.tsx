@@ -26,7 +26,7 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
   const count = useTodayCount(today)
   const knowledge = path.includes('/page/') || path.endsWith(`/w/${ws.id}`)
   // Not over an issue, a knowledge page or Settings, which have their own actions there.
-  const adds = !path.includes('/issue/') && !knowledge && !path.startsWith('/settings/')
+  const adds = !path.includes('/issue/') && !knowledge && !path.startsWith('/settings')
   // Projects tapped while the list loads: the path it was tapped
   // on. Once the list is there it opens the project, or the drawer with none;
   // going elsewhere or opening a sheet or menu meanwhile drops it.

@@ -45,7 +45,7 @@ export function NoOrg() {
           </Link>
         )}
         {user.root && (
-          <Link to="/settings/level" search={{ level: 'instance' }} className={buttonLook()}>
+          <Link to="/settings/general" search={{ level: 'instance' }} className={buttonLook()}>
             Instance settings
           </Link>
         )}

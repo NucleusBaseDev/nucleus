@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
@@ -72,29 +73,48 @@ func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus
 	if to.ID == i.StatusID {
 		return issueResult{i.ID}, nil
 	}
+	move := statusMove{from, to}
 	changedAt, doneAt := i.StatusChangedAt, i.DoneAt
-	if from == nil || from.Category != to.Category {
-		t := now()
-		changedAt = &t
-		doneAt = nil
-		if to.Category == CategoryDone {
-			doneAt = &t
-		}
+	if move.restamps() {
+		changedAt, doneAt = move.stamps(now())
 	}
 	if err := p.SetStatus(ctx, i.ID, to.ID, changedAt, doneAt); err != nil {
 		return nil, err
 	}
-	c.RecordChange("status", statusValue(from), statusValue(to))
-	// Work on a done issue is over, whoever moves it there.
-	if to.Category == CategoryDone && i.Claim != nil {
+	if c.unclaimed = move.endsClaims() && i.Claim != nil; c.unclaimed {
 		if err := claimPort(tx).ClearClaim(ctx, i.ID); err != nil {
 			return nil, err
 		}
-		c.unclaimed = true
-		c.RecordChange("claim", claimValue(i.Claim), nil)
 	}
+	move.record(&c.FieldChanges, i.Claim)
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
+}
+
+// statusMove is what moving an issue from one status to another means beside
+// the status itself: for one issue, or for all those of a deleted status.
+type statusMove struct{ from, to *Status }
+
+// restamps says that the times of AD-22 start anew: only with the category.
+func (m statusMove) restamps() bool { return m.from == nil || m.from.Category != m.to.Category }
+
+// stamps are an issue's statusChangedAt and doneAt after a move at t that restamps.
+func (m statusMove) stamps(t time.Time) (changedAt, doneAt *time.Time) {
+	if m.to.Category == CategoryDone {
+		return &t, &t
+	}
+	return &t, nil
+}
+
+// endsClaims: work on a done issue is over, whoever moves it there.
+func (m statusMove) endsClaims() bool { return m.to.Category == CategoryDone }
+
+// record tells the move of an issue that had the claim, nil for none.
+func (m statusMove) record(f *pipeline.FieldChanges, claim *Claim) {
+	f.RecordChange("status", statusValue(m.from), statusValue(m.to))
+	if m.endsClaims() {
+		f.RecordChange("claim", claimValue(claim), nil)
+	}
 }
 
 func statusValue(s *Status) *pipeline.FieldValue {

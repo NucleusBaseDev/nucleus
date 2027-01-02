@@ -1,15 +1,6 @@
-/* The settings level picker: a label, then the path as small buttons. */
+/* components.level-path: the path as small buttons with chevrons between them. */
 .picker {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2) var(--spacing-3);
-}
-
-.label {
-  color: var(--muted);
-  font-size: var(--text-meta);
-  font-weight: var(--weight-strong);
+  min-width: 0;
 }
 
 /* The rows of a path that wraps leave room for the hit areas between them. */
@@ -31,10 +22,9 @@
   min-width: 0;
 }
 
-.separator {
-  color: var(--faint);
+.item > svg {
+  color: var(--muted);
   flex: none;
-  padding: 0 var(--space-3);
 }
 
 .step {
@@ -95,15 +85,6 @@ button.step::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.key {
-  border-radius: var(--round-full);
-  color: inherit;
-  flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  padding: var(--space-1) var(--space-6);
 }
 
 @media (width < 600px) {

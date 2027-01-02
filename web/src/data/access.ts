@@ -28,6 +28,16 @@ export function roleFor(access: AccessJSON | undefined, scope: Scope): Role {
   return best
 }
 
+/** Whether the user administers the organization or something in it: who opens Members. */
+export const administersAny = (access: AccessJSON | undefined) =>
+  !!access && (atLeast(access.role, 'admin') || access.grants.some((g) => g.role === 'admin'))
+
+/** Whether the user edits something in the workspace: who opens its trash. */
+export function editsIn(access: AccessJSON | undefined, ws: { id: string; kbId?: string }, projects: { id: string; workspaceId: string }[]) {
+  const edits = (scope: Scope) => atLeast(roleFor(access, scope), 'editor')
+  return edits({ workspaceId: ws.id, kbId: ws.kbId }) || projects.some((p) => p.workspaceId === ws.id && edits({ projectId: p.id }))
+}
+
 const retryUnlessRefused = (n: number, err: unknown) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && n < 1
 
 export const accessQuery = (orgId: string) =>

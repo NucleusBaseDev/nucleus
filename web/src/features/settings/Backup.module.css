@@ -13,3 +13,10 @@
   gap: var(--spacing-1);
   min-width: 0;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-3);
+}

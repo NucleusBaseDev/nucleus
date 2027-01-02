@@ -16,8 +16,8 @@ import {
 import { Button } from '../../ui/Button'
 import { DateText } from '../../ui/DateText'
 import { announce } from '../../ui/announce'
-import { useHeadingFocus } from '../../ui/focus'
-import { useScreenTitle } from '../../ui/screenTitle'
+import { SettingsScreen } from './SettingsScreen'
+import { useUnsaved } from './unsaved'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
 import dialog from '../../ui/dialog.module.css'
@@ -34,10 +34,7 @@ type Secret = { name: string; token: string }
  * reloading forgets it.
  */
 export function TokensScreen() {
-  const heading = useRef<HTMLHeadingElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
-  useHeadingFocus(heading)
-  useScreenTitle('Access tokens')
   const [secret, setSecret] = useState<Secret | null>(null)
   const back = useRef(false)
 
@@ -56,13 +53,7 @@ export function TokensScreen() {
   }, [secret])
 
   return (
-    <section className={settingsScreen.settingsScreen} aria-labelledby="tokens-title" data-testid="tokens-screen">
-      <h1 className={settingsScreen.screenTitle} id="tokens-title" ref={heading} tabIndex={-1}>
-        Access tokens
-      </h1>
-      <p className={settingsScreen.screenLead}>
-        Agents such as Claude Code, Cursor and Codex use an access token to reach Nucleus over MCP. A token acts as you.
-      </p>
+    <SettingsScreen title="Access tokens" lead="Agents such as Claude Code, Cursor and Codex use an access token to reach Nucleus over MCP. A token acts as you." testId="tokens-screen">
       {secret ? (
         <NewToken
           secret={secret}
@@ -75,13 +66,14 @@ export function TokensScreen() {
         <CreateToken inputRef={nameInput} onCreated={setSecret} />
       )}
       <TokenList />
-    </section>
+    </SettingsScreen>
   )
 }
 
 function CreateToken({ inputRef, onCreated }: { inputRef: RefObject<HTMLInputElement | null>; onCreated: (s: Secret) => void }) {
   const qc = useQueryClient()
   const [name, setName] = useState('')
+  useUnsaved(!!name.trim())
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const id = useId()

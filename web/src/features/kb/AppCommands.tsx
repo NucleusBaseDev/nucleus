@@ -9,9 +9,10 @@ import { useCurrentPrefix } from '../../ui/currentProject'
 import { requestQuickAdd } from '../issues'
 import { useKbContext } from '../../data/kbContext'
 import { useKbActions } from './actions'
-import { openShortcuts } from '../palette'
+import { openShortcuts, usePaletteOpen } from '../palette'
+import { useOtherWorkspaces } from './workspaces/useOtherWorkspaces'
 
-/** The organization-wide commands (FR-54). */
+/** The organization-wide commands (FR-54), and the way to every workspace, other organizations' too. */
 export function AppCommands() {
   const { orgId, org, ws } = useKbContext()
   const navigate = useNavigate()
@@ -27,20 +28,8 @@ export function AppCommands() {
   const access = useAccess(root ? undefined : orgId)
   const { projects } = useOrgProjects(orgId, org.workspaces)
   const prefix = useCurrentPrefix()
-  const can = (min: 'editor' | 'read_only', scope: Parameters<typeof roleFor>[1]) => root || (!!access.data && atLeast(roleFor(access.data, scope), min))
-  const editable = projects.filter((p) => can('editor', { workspaceId: p.workspaceId, projectId: p.id }))
+  const editable = projects.filter((p) => root || atLeast(roleFor(access.data, { workspaceId: p.workspaceId, projectId: p.id }), 'editor'))
   const target = editable.find((p) => p.keyPrefix === prefix) ?? editable.find((p) => p.workspaceId === ws.id) ?? editable[0]
-
-  // Open settings: the most specific level the user can read here, else their own Accessibility settings.
-  const here = prefix ? projects.find((p) => p.keyPrefix === prefix && p.workspaceId === ws.id) : undefined
-  const level =
-    here && can('read_only', { workspaceId: ws.id, projectId: here.id })
-      ? ({ level: 'project', id: here.id } as const)
-      : can('read_only', { workspaceId: ws.id })
-        ? ({ level: 'workspace', id: ws.id } as const)
-        : can('read_only', {})
-          ? ({ level: 'org' } as const)
-          : undefined
 
   useCommands({
     'shortcuts.show': openShortcuts,
@@ -52,25 +41,25 @@ export function AppCommands() {
         if (target.keyPrefix !== prefix || /\/issue\//.test(window.location.pathname))
           void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: target.keyPrefix } })
       }),
-    'settings.open': () => {
-      requestHeadingFocus()
-      if (level) void navigate({ to: '/settings/level', search: { org: orgId, ...level } })
-      else void navigate({ to: '/settings/accessibility', search: { org: orgId } })
-    },
   })
 
-  useDynamicCommands(
-    org.workspaces
+  const others = useOtherWorkspaces(orgId, usePaletteOpen())
+  const open = (to: { orgId: string; wsId: string }) => () => {
+    requestHeadingFocus()
+    void navigate({ to: '/o/$orgId/w/$wsId', params: to })
+  }
+  useDynamicCommands([
+    ...org.workspaces
       .filter((w) => w.id !== ws.id)
-      .map((w) => ({
-        id: `workspace:${w.id}`,
-        title: `Switch to ${w.name}`,
-        group: 'Navigation' as const,
-        run: () => {
-          requestHeadingFocus()
-          void navigate({ to: '/o/$orgId/w/$wsId', params: { orgId, wsId: w.id } })
-        },
-      })),
-  )
+      .map((w) => ({ id: `workspace:${w.id}`, title: `Switch to ${w.name}`, group: 'Navigation' as const, run: open({ orgId, wsId: w.id }) })),
+    // Found by name, without filling the list for people with many organizations.
+    ...others.map((w) => ({
+      id: `workspace:${w.id}`,
+      title: `Switch to ${w.name} in ${w.orgName}`,
+      group: 'Navigation' as const,
+      whenTyped: true,
+      run: open({ orgId: w.orgId, wsId: w.id }),
+    })),
+  ])
   return null
 }

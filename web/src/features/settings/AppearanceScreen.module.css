@@ -1,0 +1,19 @@
+/* The phone's choice of appearance: labelled rows (DESIGN Appearance). */
+.choice {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-2);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--text-row);
+  gap: var(--space-10);
+  min-height: var(--spacing-touch-min);
+}
+
+.choice svg {
+  color: var(--accent-ink);
+}
+
+.name {
+  flex: 1;
+}

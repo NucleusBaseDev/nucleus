@@ -11,10 +11,3 @@
   line-height: 1;
   place-items: center;
 }
-
-.workspaceTile[data-dashed] {
-  background: none;
-  border: 1.5px dashed var(--hairline-strong);
-  box-sizing: border-box;
-  color: var(--faint-mark);
-}

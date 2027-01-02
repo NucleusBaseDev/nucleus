@@ -1,0 +1,193 @@
+/*
+ * The rows of a list edited in place (DESIGN Settings, Statuses and types):
+ * handle, icon, name, kind, the switch and the menu, 44px each. They follow
+ * the width they have, not the window's.
+ */
+.frame {
+  container-type: inline-size;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  column-gap: var(--space-12);
+  display: flex;
+  flex-wrap: wrap;
+  min-height: var(--spacing-touch-min);
+  position: relative;
+}
+
+/* Only read: the start of the row has no handle, and nothing in it invites a press. */
+.list[data-readonly] .row {
+  padding-left: var(--space-6);
+}
+
+/* Under the pointer, over the rows it passes. */
+.row[data-dragging] {
+  background: var(--menu);
+  border-bottom-color: transparent;
+  border-radius: var(--round-control);
+  box-shadow: var(--shadow-menu);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* On the hairline between two rows, taking no room. */
+.line {
+  left: 0;
+  margin: 0 0 0 var(--space-8);
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  z-index: 1;
+}
+
+.line[data-side='before'] {
+  top: -2px;
+}
+
+.line[data-side='after'] {
+  bottom: -2px;
+}
+
+.handle {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--round-mark);
+  color: var(--muted);
+  cursor: grab;
+  display: inline-flex;
+  flex: none;
+  height: var(--spacing-touch-min);
+  justify-content: center;
+  margin-right: calc(-1 * var(--space-6));
+  padding: 0;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  width: 28px;
+}
+
+/* 44px to hit: the rest is the empty side of the screen. */
+.handle::before {
+  content: '';
+  inset: 0 0 0 -16px;
+  position: absolute;
+}
+
+@media (hover: hover) {
+  .handle:hover {
+    color: var(--ink);
+  }
+}
+
+.row[data-dragging] .handle {
+  cursor: grabbing;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  margin-right: calc(-1 * var(--space-6));
+  width: 17px;
+}
+
+.name {
+  color: var(--ink-2);
+  flex: 1;
+  font-size: var(--text-row);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--space-6);
+}
+
+.kind {
+  color: var(--muted);
+  flex: none;
+  font-size: var(--text-meta);
+  width: 88px;
+}
+
+/* One column, also in a row without a switch. */
+.waits {
+  width: 166px;
+}
+
+.waitsWords {
+  color: var(--muted);
+}
+
+.waitsText {
+  color: var(--muted);
+  flex: none;
+  font-size: var(--text-meta);
+}
+
+.more {
+  flex: none;
+  margin-right: var(--space-6);
+}
+
+/* A line of its own, below the rest of the row. */
+.refused {
+  flex-basis: 100%;
+  margin: 0;
+  order: 1;
+  padding-bottom: var(--space-8);
+}
+
+/* Says once what the switches do, where their words have no room. */
+.waitsHelp {
+  color: var(--muted);
+  display: none;
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+  margin: 0 0 var(--space-6);
+}
+
+@container (width < 560px) {
+  .waitsHelp {
+    display: block;
+  }
+
+  /* The icon tells the kind here. Its words stay for a screen reader. */
+  .kind {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+  }
+
+  .waits {
+    width: auto;
+  }
+
+  .waitsWords {
+    display: none;
+  }
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .more {
+    margin-right: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .row[data-dragging] {
+    border: 1px solid CanvasText;
+  }
+
+  .handle {
+    color: ButtonText;
+  }
+}

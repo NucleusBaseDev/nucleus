@@ -17,7 +17,9 @@ import { Button, IconButton } from '../../ui/Button'
 import { Select } from '../../ui/Select'
 import { announce } from '../../ui/announce'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
-import { NameField } from './ProjectCatalog'
+import { NameField } from './NameField'
+import { SourceTag } from './SettingSource'
+import { useUnsaved } from './unsaved'
 import settingsScreen from './settingsScreen.module.css'
 import editableRow from './editableRow.module.css'
 import dialog from '../../ui/dialog.module.css'
@@ -45,24 +47,31 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
   const [name, setName] = useState('')
   const [type, setType] = useState<AttributeType>('text')
   const [options, setOptions] = useState('')
+  useUnsaved(!!name.trim() || (type === 'select' && !!options.trim()))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState<AttributeDefJSON | null>(null)
 
-  const run = async (what: () => Promise<unknown>, done: string) => {
-    if (busy) return false
+  /** One change at a time: null when it went through, else why not. */
+  const attempt = async (what: () => Promise<unknown>, done: string) => {
+    if (busy) return 'Another change is being saved. Try again.'
     setBusy(true)
     setError('')
     try {
       await what()
       announce(done)
-      return true
+      return null
     } catch (err) {
-      setError(attributeErrorCopy(err instanceof ApiError ? err : { code: 'unavailable' }))
-      return false
+      return attributeErrorCopy(err instanceof ApiError ? err : { code: 'unavailable' })
     } finally {
       setBusy(false)
     }
+  }
+  /** The same, with the reason under the list. */
+  const run = async (what: () => Promise<unknown>, done: string) => {
+    const refused = await attempt(what, done)
+    if (refused !== null) setError(refused)
+    return refused === null
   }
   const add = async (e: FormEvent) => {
     e.preventDefault()
@@ -96,17 +105,24 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
       {list.isPending && <p className={hint.quietNote}>Loading…</p>}
       {list.isError && <p className={hint.quietNote}>{attributeErrorCopy(list.error instanceof ApiError ? list.error : { code: 'unavailable' })}</p>}
       {inherited.length > 0 && (
-        <p className={hint.metaHint} data-testid="inherited-attributes">
-          From the organization: {inherited.map((a) => a.name).join(', ')}
-        </p>
+        <ul className={rowList.rowList} data-testid="inherited-attributes">
+          {inherited.map((a) => (
+            <li key={a.id} className={`${rowList.listRow} ${styles.inheritedRow}`}>
+              <span className={editableRow.rowText}>{a.name}</span>
+              <span className={styles.attributeType}>{ATTRIBUTE_TYPE_NAME[a.type]}</span>
+              <SourceTag s={{ state: 'inherited', source: 'org' }} />
+            </li>
+          ))}
+        </ul>
       )}
-      {data && own.length === 0 && <p className={hint.quietNote}>No attributes yet.</p>}
+      {data && own.length === 0 && !inherited.length && <p className={hint.quietNote}>No attributes yet.</p>}
       <ol className={rowList.rowList}>
         {own.map((a) => (
           <li key={a.id} className={`${rowList.listRow} ${styles.attributeRow}`} data-testid="attribute-row">
             {canEdit ? (
-              <NameField value={a.name} label={`Attribute ${a.name} name`} disabled={busy}
-                onSave={(n) => run(() => renameAttribute(qc, orgId, workspaceId, a.id, n), `Renamed ${a.name} to ${n}`)} />
+              <NameField value={a.name} label={`Attribute ${a.name} name`} max={MAX_ATTRIBUTE_NAME}
+                others={(data?.attributes ?? []).filter((o) => o.id !== a.id).map((o) => o.name)}
+                onSave={(n) => attempt(() => renameAttribute(qc, orgId, workspaceId, a.id, n), `Renamed ${a.name} to ${n}`)} />
             ) : (
               <span className={editableRow.rowText}>{a.name}</span>
             )}
@@ -189,6 +205,8 @@ function OptionsField({ def, disabled, onSave }: { def: AttributeDefJSON; disabl
   const value = def.options.join(', ')
   const [draft, setDraft] = useState(value)
   const [last, setLast] = useState(value)
+  const [saving, setSaving] = useState(false)
+  useUnsaved(draft !== value && !saving)
   if (value !== last) {
     setLast(value)
     setDraft(value)
@@ -199,7 +217,9 @@ function OptionsField({ def, disabled, onSave }: { def: AttributeDefJSON; disabl
       setDraft(value)
       return
     }
+    setSaving(true)
     if (!(await onSave(next))) setDraft(value)
+    setSaving(false)
   }
   return (
     <input

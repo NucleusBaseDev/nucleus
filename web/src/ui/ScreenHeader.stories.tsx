@@ -49,4 +49,7 @@ export const LongTitle: Story = {
 /** A screen that isn't about one workspace or project, such as Search. */
 export const WithoutTile: Story = { args: { title: 'Search', summary: '5 results in Nucleus', tile: false, children: undefined } }
 
+/** The name of an area; the screen's own heading is in the content. */
+export const Area: Story = { args: { title: 'Settings', summary: undefined, tile: false, area: true, children: undefined } }
+
 export const Phone: Story = { globals: { viewport: { value: 'mobile2' } } }

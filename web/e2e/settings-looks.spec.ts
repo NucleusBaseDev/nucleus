@@ -1,15 +1,15 @@
 import type { Locator, Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 import { v7 as uuidv7 } from 'uuid'
-import { chooseLevel, cmd, isolatedOrg } from './kb-helpers.ts'
+import { chooseLevel, cmd, isolatedOrg, toggleLock } from './kb-helpers.ts'
 import { activate, expect, test } from './test.ts'
 
 /** An organization with one project, seen from its project and workspace settings. */
 async function setUp(page: Page) {
   const org = await isolatedOrg(page.request, 'Settings looks')
   const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Looks', keyPrefix: 'LOOK' })
-  const at = (level: string, id?: string) => `/settings/level?org=${org.orgId}&level=${level}${id ? `&id=${id}` : ''}`
-  return { org, project, orgUrl: at('org'), wsUrl: at('workspace', org.wsId), projectUrl: at('project', project.id) }
+  const at = (level: string, id?: string, screen = 'general') => `/settings/${screen}?org=${org.orgId}&level=${level}${id ? `&id=${id}` : ''}`
+  return { org, project, orgUrl: at('org'), wsUrl: at('workspace', org.wsId), projectUrl: at('project', project.id), themeUrl: at('workspace', org.wsId, 'theme'), statusesUrl: at('project', project.id, 'statuses') }
 }
 
 const box = async (target: Locator) => (await target.boundingBox())!
@@ -27,38 +27,22 @@ const sizes = [
 const height44 = (control: number) => (test.info().project.use.hasTouch ? 44 : control)
 
 for (const { name, width, height, control: drawn } of sizes) {
-  test(`${name}: the section bar, the logo row and the statuses`, async ({ page }) => {
+  test(`${name}: the logo row and the statuses`, async ({ page }) => {
     const control = height44(drawn)
     await page.setViewportSize({ width, height })
-    const { wsUrl, projectUrl } = await setUp(page)
+    const { wsUrl, themeUrl, statusesUrl } = await setUp(page)
     await page.goto(wsUrl)
 
-    // FEN-256: one bar as wide as the column, as high as the buttons.
-    const bar = page.getByRole('tablist', { name: 'Settings sections' })
-    const general = bar.getByRole('tab', { name: 'General' })
-    const theme = bar.getByRole('tab', { name: 'Theme' })
-    const barBox = await box(bar)
-    expect(barBox.height).toBe(control)
-    expect(barBox.width).toBeCloseTo((await box(page.getByTestId('settings-body'))).width, 0)
-    expect((await box(general)).y).toBe((await box(theme)).y)
-    await expect(general).toHaveAttribute('aria-selected', 'true')
-    const ring = (tab: Locator) => tab.evaluate((el) => getComputedStyle(el).boxShadow)
-    expect(await ring(theme)).toBe('none')
-    expect(await ring(general)).not.toBe('none')
-    await general.press('ArrowRight')
-    await expect(theme).toBeFocused()
-    await expect(theme).toHaveAttribute('aria-selected', 'true')
-    await theme.press('ArrowLeft')
-    await expect(general).toHaveAttribute('aria-selected', 'true')
-
-    // FEN-257: the tile, the label and the buttons share a line and a size, and no native control shows.
+    // FEN-257: the tile and the buttons share a line and a size, beside the name or on a phone below it, and no native control shows.
     const row = page.getByTestId('logo-row')
     const input = row.getByLabel('Logo: choose image')
     const choose = row.locator('label')
     expect((await box(input)).width).toBeLessThanOrEqual(1)
     const [tile, words, pick] = [await box(row.getByTestId('context-logo')), await box(row.getByText('Logo', { exact: true })), await box(choose)]
     expect([tile.width, tile.height, pick.height]).toEqual([control, control, control])
-    for (const b of [words, pick]) expect(Math.abs(middle(b) - middle(tile))).toBeLessThanOrEqual(1)
+    expect(Math.abs(middle(pick) - middle(tile))).toBeLessThanOrEqual(1)
+    if (width < 600) expect(words.y + words.height).toBeLessThanOrEqual(tile.y)
+    else expect(words.x + words.width).toBeLessThanOrEqual(tile.x)
     const chooser = page.waitForEvent('filechooser')
     await activate(choose)
     await (await chooser).setFiles(fileURLToPath(new URL('../public/app-icon-192.png', import.meta.url)))
@@ -74,28 +58,27 @@ for (const { name, width, height, control: drawn } of sizes) {
     // FEN-272
     const nameField = page.getByLabel('Workspace name', { exact: true })
     expect((await box(nameField)).height).toBe(control)
+    await nameField.fill('Another name')
     expect((await box(page.getByRole('button', { name: 'Save name' }))).height).toBe(control)
     expect(await sideways(page)).toBe(0)
 
     // FEN-257: the theme's images.
-    await activate(theme)
+    await page.goto(themeUrl)
     const cover = page.getByLabel('Light cover: choose image')
     expect((await box(cover)).width).toBeLessThanOrEqual(1)
-    await expect(page.locator('input[type="file"]')).toHaveCount(5)
+    await expect(page.locator('input[type="file"]')).toHaveCount(4)
     expect(await sideways(page)).toBe(0)
 
-    await page.goto(projectUrl)
+    await page.goto(statusesUrl)
     const statuses = page.getByTestId('catalog-status')
     const field = statuses.getByLabel('Status Backlog name')
     expect((await box(field)).height).toBe(control)
-    if (width >= 600) {
-      const rows = await Promise.all([0, 1].map((i) => box(statuses.getByTestId('catalog-row').nth(i))))
-      expect(rows[1].y - rows[0].y).toBeLessThanOrEqual(control + 8)
-    }
-    // FEN-273
-    const help = await box(statuses.getByText('Issues move through these.'))
-    expect(help.width).toBeCloseTo((await box(statuses)).width, 0)
-    expect((await box(field)).y - (help.y + help.height)).toBeGreaterThanOrEqual(12)
+    const rows = await Promise.all([0, 1].map((i) => box(statuses.getByTestId('catalog-row').nth(i))))
+    expect(rows[0].height).toBe(45)
+    expect(rows[1].y - rows[0].y).toBe(45)
+    // On the phone a line above the list has the switch's words.
+    await expect(statuses.getByTestId('waits-help')).toBeVisible({ visible: width < 600 })
+    await expect(statuses.getByText('Waits for a person', { exact: true }).first()).toBeVisible({ visible: width >= 600 })
     expect(await sideways(page)).toBe(0)
   })
 
@@ -145,7 +128,7 @@ for (const { name, width, height, control: drawn } of sizes) {
     // Another organization, and the focus on the screen's heading.
     await chooseLevel(page, 'org', other.name)
     await at(`org:${other.orgId}`)
-    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'General', level: 1 })).toBeFocused()
   })
 
   test(`${name}: inherited, overridden and locked settings`, async ({ page }) => {
@@ -160,24 +143,25 @@ for (const { name, width, height, control: drawn } of sizes) {
 
     await set({ level: 'org', value: true })
     await page.goto(wsUrl)
-    await expect(state).toHaveText('Inherited from organization')
+    await expect(state).toHaveText(`From ${org.name}`)
     await expect(control).toHaveAttribute('aria-checked', 'true')
-    expect(await faded()).toBe('0.6')
+    expect(await faded()).toBe('1')
+    await expect(state.locator('svg')).toBeVisible()
     await expect(row.getByTestId('setting-revert')).toHaveCount(0)
 
     await activate(control)
-    await expect(state).toHaveText('Set here, overriding organization')
+    await expect(state).toHaveText('Set here')
+    await expect(row.getByText(`${org.name} uses On.`)).toBeVisible()
+    await expect(state.locator('svg')).toHaveCount(0)
     await expect(control).toHaveAttribute('aria-checked', 'false')
     expect(await faded()).toBe('1')
-    await activate(row.getByRole('button', { name: 'Revert to inherited' }))
-    await expect(state).toHaveText('Inherited from organization')
+    await activate(row.getByRole('button', { name: 'Reset Allow project logos' }))
+    await expect(state).toHaveText(`From ${org.name}`)
 
     await page.goto(orgUrl)
-    await activate(row.getByRole('button', { name: 'Lock for levels below' }))
-    await expect(state).toHaveText('Set here · Locked for levels below')
-    await expect(row.getByRole('button', { name: 'Unlock' })).toHaveAttribute('aria-pressed', 'true')
+    await toggleLock(page, row, true)
     await page.goto(wsUrl)
-    await expect(state).toHaveText('Locked by organization')
+    await expect(state).toHaveText(`Locked by ${org.name}`)
     await expect(state.locator('svg')).toBeVisible()
     await expect(control).toHaveAttribute('aria-disabled', 'true')
     await expect(control).toHaveAttribute('aria-checked', 'true')

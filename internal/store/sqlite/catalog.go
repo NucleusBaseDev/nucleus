@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -101,14 +102,47 @@ func (p issuesSQL) SetCatalogOrder(ctx context.Context, kind string, ids []strin
 	return nil
 }
 
-func (p issuesSQL) CatalogUseCount(ctx context.Context, kind, id string) (int, error) {
-	col := "status_id"
-	if kind == issues.CatalogType {
-		col = "type_id"
+var _ issues.CatalogMovePort = issuesSQL{}
+
+func scanCatalogUser(row scanner) (issues.CatalogUser, error) {
+	var u issues.CatalogUser
+	var claim sql.NullString
+	if err := row.Scan(&u.IssueID, &u.Trashed, &claim); err != nil {
+		return u, err
 	}
-	var n int
-	err := p.q.QueryRowContext(ctx, `SELECT count(*) FROM issue WHERE org_id = ? AND `+col+` = ?`, p.orgID, id).Scan(&n)
-	return n, err
+	var err error
+	u.Claim, err = readClaim(claim)
+	return u, err
+}
+
+// issueUses is the column of an issue that holds its status or type.
+func issueUses(kind string) string {
+	_, col := catalogTable(kind)
+	return col
+}
+
+func (p issuesSQL) CatalogUsers(ctx context.Context, projectID, kind, id string) ([]issues.CatalogUser, error) {
+	return queryRows(ctx, p.q, scanCatalogUser,
+		`SELECT i.issue_id, i.trash_unit_id IS NOT NULL, (SELECT `+claimJSON+` FROM issue_claim c WHERE c.issue_id = i.issue_id)
+		   FROM issue i WHERE i.org_id = ? AND i.project_id = ? AND i.`+issueUses(kind)+` = ? ORDER BY i.number`, p.orgID, projectID, id)
+}
+
+func (p issuesSQL) MoveCatalog(ctx context.Context, projectID, kind, from, to string) error {
+	col := issueUses(kind)
+	_, err := p.q.ExecContext(ctx, `UPDATE issue SET `+col+` = ? WHERE org_id = ? AND project_id = ? AND `+col+` = ?`, to, p.orgID, projectID, from)
+	return err
+}
+
+func (p issuesSQL) StampStatus(ctx context.Context, projectID, statusID string, changedAt, doneAt *time.Time) error {
+	_, err := p.q.ExecContext(ctx, `UPDATE issue SET status_changed_at = ?, done_at = ? WHERE org_id = ? AND project_id = ? AND status_id = ?`,
+		nullTime(changedAt), nullTime(doneAt), p.orgID, projectID, statusID)
+	return err
+}
+
+func (p issuesSQL) ClearClaims(ctx context.Context, projectID, statusID string) error {
+	_, err := p.q.ExecContext(ctx, `DELETE FROM issue_claim WHERE org_id = ?1 AND issue_id IN (
+		SELECT issue_id FROM issue WHERE org_id = ?1 AND project_id = ?2 AND status_id = ?3)`, p.orgID, projectID, statusID)
+	return err
 }
 
 func (p issuesSQL) DeleteCatalog(ctx context.Context, kind, id string) error {

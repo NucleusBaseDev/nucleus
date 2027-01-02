@@ -1,0 +1,47 @@
+.headingRow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  margin: var(--space-14) 0 var(--space-8);
+}
+
+/* First on its screen: it starts where the side menu does. */
+.headingRow:first-child {
+  margin-top: 0;
+}
+
+.title {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.02em;
+  line-height: var(--line-heading);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* In the phone's header row: one line. */
+:global([data-phone-title]) .title {
+  font-weight: var(--weight-title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The area's name keeps the gradient of every large title. */
+.title[data-first] {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+}
+
+@media (forced-colors: active) {
+  .title[data-first] {
+    background: none;
+    color: CanvasText;
+  }
+}

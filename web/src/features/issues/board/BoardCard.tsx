@@ -9,7 +9,7 @@ import type { MenuOrder } from '../OrderMenu'
 import { useToday } from '../../../ui/clock'
 import { CardContent } from './CardContent'
 import rowNote from '../../../ui/rowNote.module.css'
-import dropLine from './dropLine.module.css'
+import dropLine from '../../../ui/dropLine.module.css'
 import styles from './BoardCard.module.css'
 
 /** An issue's card on the board: a link to the issue, its "⋯" menu, and why its last change was refused. */

@@ -475,7 +475,7 @@ freshTest('upload limit from Settings, access to files, and an agent’s upload'
   const org = await firstOrg(page.request, base)
 
   // The instance admin sets the limit to 1 MB in Settings.
-  await page.goto(`${base}/settings/level?org=${orgId}&level=instance`)
+  await page.goto(`${base}/settings/general?org=${orgId}&level=instance`)
   const row = page.locator('[data-testid="setting-row"][data-key="upload_limit"]')
   await expect(row.getByTestId('setting-upload_limit')).toHaveValue('25')
   await row.getByTestId('setting-upload_limit').fill('1')

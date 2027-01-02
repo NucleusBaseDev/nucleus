@@ -1,11 +1,4 @@
 /* The title row carries the one primary action. */
-.usersHead {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-3);
-  justify-content: space-between;
-}
 
 .accountForm {
   display: flex;

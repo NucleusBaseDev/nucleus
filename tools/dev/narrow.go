@@ -27,14 +27,14 @@ var featureSpecs = map[string][]string{
 	"history":  {"choices", "history", "text-width"},
 	"issues": {"accessibility", "attributes", "board", "board-work", "catalog", "check-screen", "choices", "comments", "content-layout", "copy-for-agent", "custom-attributes", "dates", "editing-layout", "empty-columns", "filters", "issue-history", "issue-sections",
 		"issues", "item-looks", "item-scroll", "large-projects", "list-board-width", "list-order", "nesting", "phone-rows", "project-looks", "subissues-links", "text-width", "top-strip", "undo"},
-	"kb":       {"accessibility", "choices", "content-layout", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "kb", "outline", "phone-frame", "rail", "tags", "templates", "text-width", "undo", "workspaces"},
+	"kb":       {"accessibility", "choices", "content-layout", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "kb", "organizations", "outline", "phone-frame", "rail", "tags", "templates", "text-width", "undo", "workspaces"},
 	"links":    {"accessibility", "issue-sections", "links", "subissues-links"},
 	"meta":     {"dates", "editing-layout", "issue-sections"},
-	"palette":  {"copy-for-agent", "focus", "palette", "phone-frame", "shortcuts"},
+	"palette":  {"copy-for-agent", "focus", "organizations", "palette", "phone-frame", "shortcuts"},
 	"search":   {"accessibility", "phone-frame", "phone-rows", "rail", "search", "tab-titles", "top-strip"},
-	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "deactivate", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
+	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "deactivate", "focus", "grants", "managers", "organizations", "phone-frame", "settings", "settings-area", "settings-hit-areas", "settings-looks", "settings-order", "shortcuts", "templates", "today-groups", "tokens", "trash"},
 	"today":    {"accessibility", "auth", "check-screen", "list-board-width", "phone-frame", "phone-rows", "rail", "today", "today-groups", "today-looks", "top-strip", "undo"},
-	"trash":    {"not-found", "trash"},
+	"trash":    {"not-found", "settings-area", "trash"},
 	"undo":     {"check-screen", "undo"},
 }
 
@@ -50,7 +50,7 @@ var narrowFeatures = map[string][]string{
 	"search":   {"kb"},
 	"settings": nil,
 	"today":    {"kb"},
-	"trash":    nil,
+	"trash":    {"settings"},
 }
 
 // narrowPackages are the Go packages under internal/ that only the server's

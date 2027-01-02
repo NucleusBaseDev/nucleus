@@ -51,7 +51,7 @@ export const useOrgs = () => useQuery(orgsQuery)
 const retryUnlessRefused = (n: number, err: unknown) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && n < 1
 
 export const orgQuery = (id: string) =>
-  queryOptions({ queryKey: ['org', id], queryFn: ({ signal }) => getOrg(id, signal), staleTime: 30_000, retry: retryUnlessRefused })
+  queryOptions({ queryKey: ['org', id], queryFn: ({ signal }) => getOrg(id, signal), enabled: !!id, staleTime: 30_000, retry: retryUnlessRefused })
 
 export const useOrg = (id: string) => useQuery(orgQuery(id))
 

@@ -14,7 +14,7 @@ import { useKeepPlace } from './useKeepPlace'
 import { useDoneLimit } from './useDoneLimit'
 import { useSteadyColumns } from './useSteadyColumns'
 import { useStrips } from './useStrips'
-import dropLine from './dropLine.module.css'
+import dropLine from '../../../ui/dropLine.module.css'
 import styles from './BoardView.module.css'
 
 /**

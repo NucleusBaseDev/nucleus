@@ -201,7 +201,7 @@ var (
 )
 
 var (
-	shotScreens   = []string{"home", "today", "list", "board", "issue", "issue-fields", "status-menu", "check", "check-send-back", "check-accepted", "page", "page-version", "outline", "copy-heading", "copy-by-hand", "choices", "choices-done", "ai-page", "activity", "activity-filter", "activity-panel", "users", "users-deactivate", "members", "password", "tokens", "accessibility", "settings", "project-settings", "trash", "workspace-trash", "audit", "retention", "backup", "search", "palette", "shortcuts"}
+	shotScreens   = []string{"home", "today", "list", "board", "issue", "issue-fields", "status-menu", "check", "check-send-back", "check-accepted", "page", "page-version", "outline", "copy-heading", "copy-by-hand", "choices", "choices-done", "ai-page", "activity", "activity-filter", "activity-panel", "users", "users-deactivate", "members", "password", "tokens", "accessibility", "appearance", "settings-menu", "account-menu", "account-sheet", "switcher", "settings", "theme", "projects", "statuses", "statuses-org", "statuses-remove", "project-settings", "organizations", "trash", "workspace-trash", "audit", "retention", "backup", "search", "palette", "shortcuts"}
 	shotThemes    = []string{"light", "dark"}
 	shotViewports = []string{"desktop", "phone"}
 )

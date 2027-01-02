@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearSetting, lockSetting, setSetting, type EffectiveSetting } from '../../data/settings'
 import { uploadThemeImage } from '../../data/themeImages'
 import { contrast, presets, themeTokens } from '../../ui/contextTheme'
+import { SettingsPlaceContext } from './settingsPlace'
 import { ThemeEditor } from './ThemeEditor'
+import type { SettingLevels } from './useSettingLevels'
 
 vi.mock('../../data/settings', async (original) => ({
   ...await original<typeof import('../../data/settings')>(),
@@ -24,6 +26,7 @@ afterEach(() => {
 })
 
 const at = { orgId: 'o', workspaceId: 'w' }
+const levels = { org: { id: 'o', name: 'Acme', workspaces: [{ id: 'w', name: 'Shed' }] }, chosen: { at } } as unknown as SettingLevels
 const asset = '01926200-f8bc-7000-aa00-000000000001'
 function setup(props: Partial<EffectiveSetting> = {}, canEdit = true, instance = false) {
   const setting: EffectiveSetting = {
@@ -32,7 +35,9 @@ function setup(props: Partial<EffectiveSetting> = {}, canEdit = true, instance =
     levels: ['instance', 'org', 'workspace', 'project'], inherited: {}, inheritedSource: 'default', ...props,
   }
   render(<QueryClientProvider client={new QueryClient()}>
-    <ThemeEditor at={instance ? {} : at} level={instance ? 'instance' : 'workspace'} setting={setting} canEdit={canEdit} />
+    <SettingsPlaceContext.Provider value={{ orgId: 'o', orgs: [], search: {}, levels }}>
+      <ThemeEditor at={instance ? {} : at} level={instance ? 'instance' : 'workspace'} setting={setting} canEdit={canEdit} />
+    </SettingsPlaceContext.Provider>
   </QueryClientProvider>)
 }
 function click(name: string | RegExp) {
@@ -124,7 +129,8 @@ it('uploads only on apply and never resubmits inherited asset IDs', async () => 
 
 it.each([true, false])('shows provenance and prevents edits when locked or view only (admin %s)', (admin) => {
   setup({ state: admin ? 'locked' : 'inherited', source: 'org' }, admin)
-  expect(screen.getByText(admin ? 'Locked by organization' : 'Inherited from organization')).toBeTruthy()
+  expect(screen.getByTestId('setting-state').textContent).toBe(admin ? 'Locked by Acme' : 'From Acme')
+  expect(screen.queryByTestId('setting-more')).toBeNull()
   for (const control of [screen.getByLabelText('Light accent'), select('Dark font'), screen.getByLabelText('Light cover: choose image')]) expect(control.matches(':disabled')).toBe(true)
   expect(radius('Dark').getAttribute('aria-disabled')).toBe('true')
   click('Slate')
@@ -132,16 +138,19 @@ it.each([true, false])('shows provenance and prevents edits when locked or view 
   expect(screen.queryByText(/Apply to/)).toBeNull()
 })
 
-it.each([true, false])('clears only the selected override (instance %s)', async (instance) => {
-  setup({}, true, instance)
-  click(instance ? 'Revert to instance default' : 'Revert to inherited')
+it.each([true, false])('goes back to the level above, which the help names (instance %s)', async (instance) => {
+  setup(instance ? {} : { inherited: { preset: 'slate' }, inheritedSource: 'org' }, true, instance)
+  expect(screen.getByTestId('setting-state').textContent).toBe('Set here')
+  expect(screen.getByText(instance ? /The default is Nucleus Dark\./ : /Acme uses Slate\./)).toBeTruthy()
+  click('Reset the theme')
   await waitFor(() => expect(clearSetting).toHaveBeenCalledWith(expect.anything(), instance ? {} : at, 'theme'))
 })
 
-it('locks the saved theme without applying pending edits', async () => {
+it('locks the saved theme from its menu, without applying pending edits', async () => {
   setup()
   click('Deeper')
-  click('Lock for levels below')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for the theme' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Lock for levels below', checked: false }))
   await waitFor(() => expect(lockSetting).toHaveBeenCalledWith(expect.anything(), at, 'theme', true))
   expect(setSetting).not.toHaveBeenCalled()
 })

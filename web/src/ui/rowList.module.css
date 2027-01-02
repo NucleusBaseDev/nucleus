@@ -14,10 +14,7 @@
   min-height: var(--control-height, 40px);
 }
 
-/* Its icon buttons stand side by side: none reaches into the next. */
 .rowActions {
-  --hit-x: 0px;
-
   display: inline-flex;
   flex: none;
 }

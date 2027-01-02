@@ -1,0 +1,64 @@
+/* components.settings-nav beside the open screen; in a narrow box, above it. */
+.area {
+  container-type: inline-size;
+}
+
+.columns {
+  box-sizing: border-box;
+  display: flex;
+  min-height: inherit;
+}
+
+/* The line runs along the whole screen; the menu stays in view while the screen scrolls. */
+.side {
+  border-right: 1px solid var(--hairline);
+  box-sizing: border-box;
+  flex: none;
+  /* The entries start where the strip's first button does. */
+  margin-left: calc(var(--space-12) * -1);
+  padding-right: var(--space-12);
+  width: var(--spacing-settings-nav);
+}
+
+.side > nav {
+  max-height: calc(var(--box-height, 100dvh) - var(--spacing-strip-height));
+  overflow-y: auto;
+  position: sticky;
+  top: var(--spacing-strip-height);
+}
+
+.screen {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--spacing-6);
+}
+
+.back {
+  align-self: flex-start;
+  margin: 0 0 var(--spacing-2);
+}
+
+@container (width < 620px) {
+  .columns {
+    flex-direction: column;
+  }
+
+  .side {
+    border-bottom: 1px solid var(--hairline);
+    border-right: 0;
+    margin-bottom: var(--spacing-5);
+    margin-left: 0;
+    padding: 0 0 var(--spacing-3);
+    width: auto;
+  }
+
+  .side > nav {
+    max-height: none;
+    position: static;
+  }
+
+  .screen {
+    flex: none;
+    padding-left: 0;
+  }
+}

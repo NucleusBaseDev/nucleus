@@ -123,7 +123,8 @@ test('the palette copies the open item', async ({ page }) => {
   const { id } = await openPage(page, doc(para('One')))
   await page.keyboard.press('ControlOrMeta+k')
   await page.getByTestId('palette-input').fill('>copy')
-  await expect(page.getByTestId('palette-command')).toHaveText(['Copy for agent'])
+  // First, before workspaces of other organizations with such a name.
+  await expect(page.getByTestId('palette-command').first()).toHaveText('Copy for agent')
   await page.keyboard.press('Enter')
   await expect(message(page)).toContainText('Copied for your agent')
   expect(await clipboard(page)).toBe(`Build order (nucleus://page/${id})`)
@@ -138,8 +139,10 @@ test('the palette copies the open item', async ({ page }) => {
   await expect(page.getByTestId('issue-row')).toBeVisible()
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByTestId('palette-command')).not.toHaveCount(0)
+  await expect(page.getByTestId('palette-command').filter({ hasText: 'New issue' })).toHaveCount(1)
   await page.getByTestId('palette-input').fill('>copy')
-  await expect(page.getByTestId('palette-command')).toHaveCount(0)
+  await expect(page.getByTestId('palette-command').filter({ hasText: 'New issue' })).toHaveCount(0)
+  await expect(page.getByTestId('palette-command').filter({ hasText: 'Copy for agent' })).toHaveCount(0)
 })
 
 test('by keyboard the headings are one Tab stop, and the arrow keys go between them', async ({ page }) => {

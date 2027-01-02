@@ -87,19 +87,6 @@ async function create(name: string) {
   fireEvent.click(screen.getByTestId('create-token'))
 }
 
-// The avatar menu measures itself.
-const stubResizeObserver = () =>
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  )
-
-const findAvatar = () => screen.findByRole('button', { name: 'root (@root), account menu' })
-
 describe('access tokens screen', () => {
   it('shows a new token once with Copy, the warning and connection snippets, and keeps the secret nowhere', async () => {
     const s = server()
@@ -310,65 +297,5 @@ describe('access tokens screen', () => {
     renderAt('/settings/tokens')
     expect(await screen.findByRole('heading', { name: 'Access tokens' })).toBeTruthy()
     expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull()
-  })
-})
-
-describe('avatar menu', () => {
-  it('offers Access tokens with the active count, and Sign out', async () => {
-    stubResizeObserver()
-    const s = server({ tokens: [token('a', 'a'), token('b', 'b'), token('c', 'c', { revokedAt: '2026-11-21T00:00:00Z' })], kbEnabled: false })
-    const { history } = renderAt(`/o/${ORG}`)
-    const avatar = await screen.findByRole('button', { name: 'root (@root), account menu' })
-    await waitFor(() => expect(s.read).toContain('/api/v1/tokens'))
-    fireEvent.keyDown(avatar, { key: 'Enter' })
-    const item = await screen.findByRole('menuitem', { name: 'Access tokens (2)' })
-    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeTruthy()
-    fireEvent.click(item)
-    await waitFor(() => expect(history.location.pathname).toBe('/settings/tokens'))
-    expect(history.location.search).toContain(ORG)
-    const heading = await screen.findByRole('heading', { name: 'Access tokens' })
-    await waitFor(() => expect(document.activeElement).toBe(heading))
-  })
-
-  it('keeps focus on the avatar, with no heading hand-off, when already on the screen', async () => {
-    stubResizeObserver()
-    server()
-    renderAt(`/settings/tokens?org=${ORG}`)
-    await screen.findByTestId('tokens-empty')
-    const avatar = await findAvatar()
-    fireEvent.keyDown(avatar, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Access tokens (0)' }))
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-    await waitFor(() => expect(document.activeElement).toBe(avatar))
-    // Nothing is pending to take focus from Copy token.
-    await create('one')
-    const copy = await screen.findByRole('button', { name: 'Copy token' })
-    await act(async () => {})
-    expect(document.activeElement).toBe(copy)
-  })
-
-  it('hands no focus on for a modified click, which opens elsewhere', async () => {
-    stubResizeObserver()
-    server({ kbEnabled: false })
-    const { history } = renderAt(`/o/${ORG}`)
-    const avatar = await findAvatar()
-    // jsdom can't open a link in another tab or window: keep it from trying.
-    const stay = (e: Event) => e.preventDefault()
-    window.addEventListener('click', stay)
-    try {
-      for (const modifier of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) {
-        fireEvent.keyDown(avatar, { key: 'Enter' })
-        fireEvent.click(await screen.findByRole('menuitem', { name: 'Access tokens (0)' }), { [modifier]: true })
-        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-        await waitFor(() => expect(document.activeElement).toBe(avatar))
-        expect(history.location.pathname).toBe(`/o/${ORG}`)
-      }
-    } finally {
-      window.removeEventListener('click', stay)
-    }
-    await act(async () => history.push('/settings/tokens'))
-    const heading = await screen.findByRole('heading', { name: 'Access tokens' })
-    await act(async () => {})
-    expect(document.activeElement).not.toBe(heading)
   })
 })

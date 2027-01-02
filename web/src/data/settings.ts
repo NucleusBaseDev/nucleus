@@ -13,6 +13,22 @@ export type { EffectiveSetting, LevelSettings, SettingLevel, SettingState, Templ
 /** Where settings are read: nothing for the instance, else the organization and maybe a workspace or project. */
 export type SettingsAt = { orgId?: string; workspaceId?: string; projectId?: string }
 
+/**
+ * Which level the settings area is about, in the address of every settings
+ * screen: ?org=<id>&level=instance|org|workspace|project&id=<workspace or project id>.
+ */
+export type SettingsSearch = { org?: string; level?: SettingLevel; id?: string }
+
+/** Reads it from an address; unknown values are dropped. */
+export const validateSettingsSearch = (s: Record<string, unknown>): SettingsSearch => ({
+  ...(typeof s.org === 'string' ? { org: s.org } : {}),
+  ...(s.level === 'instance' || s.level === 'org' || s.level === 'workspace' || s.level === 'project' ? { level: s.level } : {}),
+  ...(typeof s.id === 'string' ? { id: s.id } : {}),
+})
+
+/** A link into the settings area from a workspace: its rail stays there. */
+export const settingsFrom = (orgId: string, workspaceId: string): SettingsSearch => ({ org: orgId, level: 'workspace', id: workspaceId })
+
 export function settingsPath(at: SettingsAt) {
   const q = new URLSearchParams()
   if (at.orgId) q.set('orgId', at.orgId)
@@ -64,6 +80,8 @@ export function settingTarget(at: SettingsAt, key: string) {
 async function run(qc: QueryClient, at: SettingsAt, name: string, payload: object) {
   try {
     const { result } = await command<EffectiveSetting>(name, payload)
+    // Shown at once: the reads below take a moment.
+    qc.setQueryData<LevelSettings>(settingsKey(at), (old) => old && { ...old, settings: old.settings.map((s) => (s.key === result.key ? result : s)) })
     return result
   } finally {
     // Every level below may resolve differently now, and the KB switch

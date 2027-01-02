@@ -2,9 +2,9 @@ import { useRef, useState } from 'react'
 import { useAudit, type AuditEvent } from '../../data/audit'
 import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
+import { AreaHeading } from '../../ui/AreaHeading'
 import { Button } from '../../ui/Button'
 import { DateText } from '../../ui/DateText'
-import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
 import listScreen from '../../ui/listScreen.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -110,7 +110,8 @@ export function AuditScreen() {
 
   return (
     <section className={listScreen.listScreen} aria-labelledby="audit-title" data-testid="audit-screen">
-      <ScreenHeader id="audit-title" title="Audit log" summary="Security and administration events across this instance, newest first." tile={false} headingRef={heading} />
+      <AreaHeading id="audit-title" title="Audit log" headingRef={heading} />
+      <p className={styles.auditLead}>Security and administration events across this instance, newest first.</p>
       {content()}
     </section>
   )

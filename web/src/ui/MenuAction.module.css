@@ -1,0 +1,12 @@
+/* An action that does nothing now, and why. Three deep, to win over the highlighted item. */
+.action[role='menuitem'][aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.reason {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  margin-left: auto;
+  padding-left: var(--spacing-3);
+}

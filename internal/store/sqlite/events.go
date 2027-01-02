@@ -20,7 +20,7 @@ func NewEventStore(m *Manager) EventStore { return EventStore{m} }
 
 func (EventStore) Append(ctx context.Context, ptx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef) error {
 	t := ptx.(*tx)
-	e := pipeline.Event{Kind: item.Kind, ID: item.ID, Fields: history.ChangedFields(c.Name)}
+	e := pipeline.Event{Kind: item.Kind, ID: item.ID, Fields: history.ChangedFields(c.NameOn(item))}
 	if id, err := uuid.Parse(c.TabID); err == nil && id.String() == c.TabID && id[6]>>4 == 7 && id[8]&0xc0 == 0x80 {
 		e.OriginTab = c.TabID
 	}

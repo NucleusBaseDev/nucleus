@@ -1,13 +1,26 @@
-/* One row per setting: its name and state, and the revert and lock actions. */
+/*
+ * One row per setting (DESIGN Settings, Setting row): its name and help, its
+ * value, and where that comes from. A list, such as the statuses of new
+ * projects, takes the whole width below. In a narrow place the name and help
+ * have lines of their own.
+ */
 .settingRow {
+  align-items: center;
   border-bottom: 1px solid var(--hairline);
-  padding: var(--spacing-4) var(--space-2);
+  column-gap: var(--space-20);
+  display: grid;
+  grid-template-areas: 'words value source' 'wide wide wide';
+  grid-template-columns: minmax(0, 1fr) 220px 180px;
+  padding: var(--space-14) 0;
 }
 
-@media (width >= 600px) {
-  .settingRow {
-    padding-block: var(--space-14);
-  }
+.settingRow[data-wide] {
+  grid-template-areas: 'words words source' 'wide wide wide';
+}
+
+.settingWords {
+  grid-area: words;
+  min-width: 0;
 }
 
 .settingName {
@@ -17,25 +30,73 @@
   margin: 0;
 }
 
-.settingState {
-  align-items: center;
-  color: var(--label-ink);
-  display: flex;
-  flex-wrap: wrap;
+.settingHelp {
+  color: var(--muted);
   font-size: var(--text-meta);
-  gap: var(--spacing-1);
-  margin: var(--spacing-2) 0 0;
+  line-height: var(--line-meta);
+  margin: var(--space-2) 0 0;
 }
 
-/* Inherited and locked values are greyed; locked keeps its lock and source. */
-.settingRow[data-state='inherited'] .settingValue,
-.settingRow[data-locked] .settingValue {
-  opacity: 0.6;
+.settingValue {
+  grid-area: value;
+  min-width: 0;
 }
 
-.settingActions {
+/* A value that can't be changed here. */
+.fixedValue {
+  border-radius: var(--round-mark);
+  color: var(--muted);
+  font-size: var(--text-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.settingSource {
+  align-items: center;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2);
-  margin-top: var(--spacing-3);
+  gap: var(--space-6);
+  grid-area: source;
+  min-width: 0;
+}
+
+/* A long name is cut; the buttons stay. */
+.settingTag {
+  display: flex;
+  min-width: 0;
+}
+
+.settingMore {
+  flex: none;
+  margin-left: auto;
+}
+
+.settingWide {
+  grid-area: wide;
+  min-width: 0;
+}
+
+.settingWide:not(:empty) {
+  margin-top: var(--spacing-2);
+}
+
+@container (width < 600px) {
+  .settingRow,
+  .settingRow[data-wide] {
+    column-gap: var(--space-12);
+    grid-template-areas: 'words words' 'value source' 'wide wide';
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-8);
+  }
+
+  .settingRow[data-wide] {
+    grid-template-areas: 'words words' 'source source' 'wide wide';
+  }
+
+  .settingSource {
+    /* Long enough for "From" and a name, and never the larger part of the row. */
+    max-width: 210px;
+  }
+
+  .settingRow[data-wide] .settingSource {
+    max-width: none;
+  }
 }

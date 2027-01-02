@@ -71,9 +71,10 @@ export function DeleteContainer({ level, orgId, id, name, workspaceId }: { level
       if (level === 'org') await trashOrg(qc, orgId)
       else await trashContainer(qc, orgId, level, id)
       announce(`Moved ${name} to the trash`)
-      if (level === 'project' && workspaceId) void navigate({ to: '/o/$orgId/w/$wsId', params: { orgId, wsId: workspaceId } })
-      else if (level === 'workspace') void navigate({ to: '/o/$orgId', params: { orgId } })
-      else void navigate({ to: '/' })
+      // What wasn't saved went with it: nothing to ask about (UnsavedGuard.tsx).
+      if (level === 'project' && workspaceId) void navigate({ to: '/o/$orgId/w/$wsId', params: { orgId, wsId: workspaceId }, ignoreBlocker: true })
+      else if (level === 'workspace') void navigate({ to: '/o/$orgId', params: { orgId }, ignoreBlocker: true })
+      else void navigate({ to: '/', ignoreBlocker: true })
     } catch (err) {
       const text = errorCopy(err)
       setError(text)
@@ -108,7 +109,8 @@ type Row = { id: string; name: string; holds: string; lost: string; by: string; 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The list of a trash, with Restore and a permanent delete that names what is lost. */
-function TrashList({ rows, emptyText, onRestore, onPurge }: {
+function TrashList({ title, rows, emptyText, onRestore, onPurge }: {
+  title: string
   rows: Row[]
   emptyText: string
   onRestore: (r: Row) => Promise<void>
@@ -135,9 +137,9 @@ function TrashList({ rows, emptyText, onRestore, onPurge }: {
   return (
     <section className={settingsScreen.settingsSection} aria-labelledby="trash-title" data-testid="trash">
       <h2 className={settingsScreen.sectionTitle} id="trash-title">
-        Trash
+        {title}
       </h2>
-      <p className={settingsScreen.sectionHelp}>Nothing here expires. Restore brings an item back as it was; Delete permanently can’t be undone.</p>
+      <p className={settingsScreen.sectionHelp}>Restore brings an item back as it was; Delete permanently can’t be undone.</p>
       {rows.length === 0 ? (
         <p className={hint.quietNote} data-testid="trash-empty">
           {emptyText}
@@ -211,6 +213,7 @@ export function ContainerTrash({ orgId, level, scopeId }: { orgId: string; level
   const kind = level === 'org' ? 'workspace' : 'project'
   return (
     <TrashList
+      title={`Deleted ${kind}s`}
       rows={rows}
       emptyText={`No deleted ${kind}s.`}
       onRestore={(r) => restoreContainer(qc, orgId, kind, r.id)}
@@ -229,6 +232,6 @@ export function OrgTrash() {
     id: o.orgId, name: o.name, holds: 'organization', lost: 'everything in it', by: o.trashedLabel, at: o.trashedAt,
   }))
   return (
-    <TrashList rows={rows} emptyText="No deleted organizations." onRestore={(r) => restoreOrg(qc, r.id)} onPurge={(r) => purgeOrg(qc, r.id)} />
+    <TrashList title="Deleted organizations" rows={rows} emptyText="No deleted organizations." onRestore={(r) => restoreOrg(qc, r.id)} onPurge={(r) => purgeOrg(qc, r.id)} />
   )
 }

@@ -1,22 +1,18 @@
-import { Dialog, DropdownMenu } from 'radix-ui'
-import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Dialog } from 'radix-ui'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { contentBox } from './contentBox'
 import { IconButton } from './Button'
 import { focusMovedOn } from './focus'
 import { announce } from './announce'
 import { IS_MAC } from './commands/catalog'
 import { useCommands } from './commands/registry'
-import { SafeModeContext, useAppearance, usePersonalAppearance, useSingleKeysOn, useUpdateAppearance, useUpdateSingleKeyShortcuts } from '../data/preferences'
+import { SafeModeContext, useAppearance, usePersonalAppearance, useUpdateAppearance } from '../data/preferences'
 import { useSession } from '../data/queries'
-import { CheckIcon, CloseIcon, MoonIcon, SunIcon } from './icons'
-import { RadioTiles } from './RadioTiles'
-import { SwitchTrack } from './Switch'
-import { OPTIONS } from './themeOptions'
+import { CloseIcon, MoonIcon, SunIcon } from './icons'
 import { useResolvedTheme } from './theme'
 import menu from './menu.module.css'
 import avatar from './userAvatar.module.css'
 import dialog from './dialog.module.css'
-import segmented from './segmented.module.css'
 import styles from './AccountAppearance.module.css'
 
 export function SafeModeProvider({ children }: { children: ReactNode }) {
@@ -54,58 +50,10 @@ export function SafeModeProvider({ children }: { children: ReactNode }) {
   return <SafeModeContext.Provider value={{ enabled, suppress: enabled || !saved.data, toggle }}>{children}</SafeModeContext.Provider>
 }
 
-/** Notes under the avatar menu's switches (EXPERIENCE Voice and Tone; FEN-178). */
+/** What the Safe mode switch does (EXPERIENCE Voice and Tone). */
 export const SAFE_MODE_NOTE = 'Ignores custom themes and images'
-export const SINGLE_KEYS_NOTE = 'C, S, J, K without a modifier'
 
-/** A switch row: the name over a faint note (described by it, so the name stays short), then the track. */
-function SwitchLabel({ name, note, noteId }: { name: string; note: string; noteId: string }) {
-  return (
-    <>
-      <span className={styles.switchName}>
-        {name}
-        <span className={styles.switchNote} id={noteId} aria-hidden="true">{note}</span>
-      </span>
-      <SwitchTrack className={styles.switchTrack} />
-    </>
-  )
-}
-
-function SafeModeSwitch({ asItem = false }: { asItem?: boolean }) {
-  const { enabled, toggle } = useContext(SafeModeContext)
-  const noteId = useId()
-  const label = <SwitchLabel name="Safe mode" note={SAFE_MODE_NOTE} noteId={noteId} />
-  return asItem ? (
-    <DropdownMenu.CheckboxItem className={menu.menuItem} checked={enabled} aria-describedby={noteId} onSelect={(e) => e.preventDefault()} onCheckedChange={toggle}>
-      {label}
-    </DropdownMenu.CheckboxItem>
-  ) : (
-    <button type="button" className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset" role="switch" aria-checked={enabled} aria-describedby={noteId} onClick={toggle}>{label}</button>
-  )
-}
-
-/**
- * The personal Single-key shortcuts switch (FR-55, WCAG 2.1.4) in the avatar
- * menu and sheet: on unless turned off; show the pending choice while saving.
- */
-function SingleKeysSwitch({ asItem = false }: { asItem?: boolean }) {
-  const userId = useSession().data?.user?.id
-  const on = useSingleKeysOn()
-  const update = useUpdateSingleKeyShortcuts(userId)
-  const noteId = useId()
-  const change = () => { if (userId) update.mutate(!on) }
-  const label = <SwitchLabel name="Single-key shortcuts" note={SINGLE_KEYS_NOTE} noteId={noteId} />
-  return asItem ? (
-    <DropdownMenu.CheckboxItem className={menu.menuItem} checked={on} aria-describedby={noteId} data-testid="single-keys-switch"
-      onSelect={(e) => e.preventDefault()} onCheckedChange={change}>
-      {label}
-    </DropdownMenu.CheckboxItem>
-  ) : (
-    <button type="button" className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset" role="switch" aria-checked={on} aria-describedby={noteId}
-      data-testid="single-keys-switch" onClick={change}>{label}</button>
-  )
-}
-
+/** Switches between light and dark for the user. */
 export function RailThemeButton() {
   const theme = useResolvedTheme(usePersonalAppearance())
   const update = useUpdateAppearance(useSession().data?.user?.id)
@@ -117,52 +65,17 @@ export function RailThemeButton() {
   )
 }
 
-/** The avatar menu's Preferences group (FEN-178): Appearance as a 3-way icon switch, then the Safe mode and Single-key shortcuts switches. */
-export function AppearanceMenu() {
-  const choice = usePersonalAppearance()
-  const update = useUpdateAppearance(useSession().data?.user?.id)
-  return (
-    <>
-      <div className={styles.appearanceRow}>
-        <span className={styles.appearanceName} aria-hidden="true">Appearance</span>
-        <DropdownMenu.RadioGroup className={segmented.track} data-testid="theme-switch" aria-label="Appearance" value={choice}>
-          {OPTIONS.map(({ value, label, Icon }) => (
-            <DropdownMenu.RadioItem key={value} className={segmented.segment} data-glyph="" value={value} aria-label={label}
-              title={label} textValue={label} onSelect={(event) => {
-                event.preventDefault()
-                update.mutate({ appearance: value })
-              }}>
-              <Icon size={14} />
-            </DropdownMenu.RadioItem>
-          ))}
-        </DropdownMenu.RadioGroup>
-      </div>
-      <SafeModeSwitch asItem />
-      <SingleKeysSwitch asItem />
-    </>
-  )
-}
-
-/**
- * The phone's avatar sheet: header, then the caller's switch, destinations and
- * settings, then the avatar menu's groups (FEN-178): Account (the caller's
- * items), Preferences (Appearance, Safe mode, Single-key shortcuts with a
- * hardware keyboard), then the footer (Sign out).
- */
-export function AccountSheet({ children, account, footer, openPalette, entry = 'standalone' }: { openPalette?: () => void; children?: ReactNode; account?: ReactNode; footer?: ReactNode; entry?: string }) {
+/** The phone's avatar sheet: who is signed in, the command palette, the caller's entries, and a footer (Sign out). */
+export function AccountSheet({ children, footer, openPalette, entry = 'standalone' }: { openPalette?: () => void; children?: ReactNode; footer?: ReactNode; entry?: string }) {
   const launchPalette = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [openOn, setOpenOn] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const user = useSession().data?.user
-  const choice = usePersonalAppearance()
-  const update = useUpdateAppearance(user?.id)
-  // Single-key shortcuts need a hardware keyboard: offered where a fine pointer is too (EXPERIENCE Avatar sheet).
-  const keyboard = typeof matchMedia === 'function' && matchMedia('(any-pointer: fine)').matches
   if (!user) return null
   return (
     <Dialog.Root open={openOn === entry} onOpenChange={(open) => setOpenOn(open ? entry : null)}>
-      <Dialog.Trigger ref={trigger} className={avatar.userAvatar} data-avatar="" aria-label={`@${user.username}, account settings`}>
+      <Dialog.Trigger ref={trigger} className={avatar.userAvatar} data-avatar="" aria-label={`@${user.username}, account menu`}>
         {[...user.username][0]?.toUpperCase()}
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -204,21 +117,6 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
             </Dialog.Close>
           )}
           {children}
-          {account && (
-            <>
-              <div className={menu.menuLabel} data-testid="menu-label">Account</div>
-              {account}
-            </>
-          )}
-          <div className={menu.menuLabel} data-testid="menu-label">Preferences</div>
-          <div className={styles.appearanceLegend} aria-hidden="true">Appearance</div>
-          <RadioTiles label="Appearance" tileClassName={menu.menuItem} value={choice} onChange={(appearance) => update.mutate({ appearance })}
-            tiles={OPTIONS.map(({ value, label, Icon }) => ({
-              value,
-              content: <><Icon size={16} /> {label}{choice === value && <span className={menu.choiceCheck} aria-hidden="true"><CheckIcon size={16} /></span>}</>,
-            }))} />
-          <SafeModeSwitch />
-          {keyboard && <SingleKeysSwitch />}
           {footer && (
             <>
               <div className={menu.separator} role="separator" />

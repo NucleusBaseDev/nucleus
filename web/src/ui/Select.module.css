@@ -6,11 +6,12 @@
   width: 100%;
 }
 
-/* A class and an attribute, to win over the menu's own height. */
+/* A class and an attribute, to win over the menu's own height and place: a list opens over the dialog it is in. */
 .list[role='listbox'] {
   max-height: min(320px, var(--radix-popover-content-available-height));
   max-width: min(420px, calc(100vw - 16px));
   min-width: var(--radix-popover-trigger-width);
+  z-index: 52;
 }
 
 /* With a search field above its options, which keeps its width while they change. */

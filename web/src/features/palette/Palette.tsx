@@ -11,7 +11,8 @@ import { isCharacterKey, useBoundCommands, type BoundCommand } from '../../ui/co
 import { requestHeadingFocus } from '../../ui/focus'
 import { IssueIcon, PageIcon, SearchIcon, SparkIcon } from '../../ui/icons'
 import { commandKey, matchCommands, matchTitles, TITLE_LIMIT, type ItemRow } from './match'
-import { setSurface, useSurface } from './state'
+import { SettingsCommands } from './SettingsCommands'
+import { setSurface, usePaletteOpen } from './state'
 import keyCap from './keyCap.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
@@ -37,7 +38,7 @@ type Row =
  * the active row, Enter opens or runs it, Esc closes and focus returns.
  */
 export function Palette({ orgId = '', workspaceId }: { orgId?: string; workspaceId?: string }) {
-  const open = useSurface() === 'palette'
+  const open = usePaletteOpen()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || !(IS_MAC ? e.metaKey : e.ctrlKey)) return
@@ -51,12 +52,15 @@ export function Palette({ orgId = '', workspaceId }: { orgId?: string; workspace
   }, [open])
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'palette' : null)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className={dialog.scrim} />
-        {open && <PaletteBody orgId={orgId} workspaceId={workspaceId} />}
-      </Dialog.Portal>
-    </Dialog.Root>
+    <>
+      <SettingsCommands orgId={orgId} workspaceId={workspaceId} />
+      <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'palette' : null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className={dialog.scrim} />
+          {open && <PaletteBody orgId={orgId} workspaceId={workspaceId} />}
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   )
 }
 

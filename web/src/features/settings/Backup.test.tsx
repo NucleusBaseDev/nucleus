@@ -30,7 +30,7 @@ function open(answer: (path: string, init: RequestInit) => Response, root = true
 
 async function showBackup() {
   fireEvent.click(await screen.findByRole('link', { name: 'Instance settings' }))
-  fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Backup' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Backups' }))
 }
 
 const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement
@@ -44,7 +44,9 @@ it('hides instance settings before setup and rejects a direct instance link for 
   expect(screen.queryByRole('link', { name: 'Instance settings' })).toBeNull()
   history.push('/settings/level?level=instance')
   await screen.findByTestId('not-found')
-  expect(screen.queryByRole('tab', { name: 'Backup' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull()
+  history.push('/settings/backups')
+  await screen.findByText('Only root makes backups.')
   expect(requests).toEqual([])
 })
 
@@ -129,8 +131,9 @@ it('retries a failed load and run, then resumes polling when returning to Backup
   await screen.findByText('Local backup running')
   expect(start().getAttribute('aria-disabled')).toBe('true')
   expect(requests[3].body).toEqual({ destination: 'local' })
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'General' }))
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Backup' }))
+  fireEvent.click(screen.getByRole('link', { name: 'General' }))
+  await screen.findByRole('heading', { name: 'General' })
+  fireEvent.click(screen.getByRole('link', { name: 'Backups' }))
   await screen.findByText('Local backup running')
   expect(start().getAttribute('aria-disabled')).toBe('true')
   await screen.findByText(/Local backup completed · set-b/, {}, { timeout: 3000 })

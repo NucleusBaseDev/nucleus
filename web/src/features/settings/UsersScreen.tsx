@@ -8,11 +8,10 @@ import { Button, IconButton } from '../../ui/Button'
 import { CheckBox } from '../../ui/CheckBox'
 import { DateText } from '../../ui/DateText'
 import { announce } from '../../ui/announce'
-import { useHeadingFocus } from '../../ui/focus'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
-import { useScreenTitle } from '../../ui/screenTitle'
 import { DeactivateDialog } from './DeactivateDialog'
-import settingsScreen from './settingsScreen.module.css'
+import { SettingsScreen } from './SettingsScreen'
+import { useUnsaved } from './unsaved'
 import accountList from './accountList.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
@@ -33,10 +32,7 @@ import styles from './UsersScreen.module.css'
  * and asks first; a deactivated person's row offers Activate in its place.
  */
 export function UsersScreen() {
-  const heading = useRef<HTMLHeadingElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
-  useHeadingFocus(heading)
-  useScreenTitle('Users')
   const users = useUsers()
   const root = !!useSession().data?.user?.root
   const qc = useQueryClient()
@@ -70,23 +66,16 @@ export function UsersScreen() {
   }
 
   return (
-    <section className={settingsScreen.settingsScreen} aria-labelledby="users-title" data-testid="users-screen">
-      <div className={styles.usersHead}>
-        <h1 className={settingsScreen.screenTitle} id="users-title" ref={heading} tabIndex={-1}>
-          Users
-        </h1>
-        {!refused && (
-          <Button ref={addButton} kind="main" onClick={() => setAdding(true)} data-testid="add-user">
-            <PlusIcon size={14} /> Add user
-          </Button>
-        )}
-      </div>
-      <p className={settingsScreen.screenLead}>
-        {root
-          ? 'People who can sign in to this Nucleus.'
-          : 'People with a role in what you administer, and the people you added.'}{' '}
-        A new user sees nothing until someone gives them a role in Members.
-      </p>
+    <SettingsScreen
+      title="Users"
+      lead={`${root ? 'People who can sign in to this Nucleus.' : 'People with a role in what you administer, and the people you added.'} A new user sees nothing until someone gives them a role in Members.`}
+      testId="users-screen"
+      action={!refused && (
+        <Button ref={addButton} kind="main" onClick={() => setAdding(true)} data-testid="add-user">
+          <PlusIcon size={14} /> Add user
+        </Button>
+      )}
+    >
       {notice && (
         <p className={styles.usersNotice} role="status" data-testid="users-notice">
           {notice}
@@ -219,7 +208,7 @@ export function UsersScreen() {
           }}
         />
       )}
-    </section>
+    </SettingsScreen>
   )
 }
 
@@ -229,6 +218,7 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
   const nameInput = useRef<HTMLInputElement>(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  useUnsaved(!!(username || password))
   const [error, setError] = useState<{ field: 'username' | 'password' | 'form'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   // Reused while the outcome of a create is unknown, so a retry never makes two users.
@@ -369,6 +359,7 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
   const confirmRef = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  useUnsaved(!!(password || confirm))
   const [error, setError] = useState<{ field: 'password' | 'confirm' | 'form'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 

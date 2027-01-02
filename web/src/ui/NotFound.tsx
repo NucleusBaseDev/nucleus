@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useContext, useEffect, useRef } from 'react'
 import { KbContext } from '../data/kbContext'
 import { useRestorableIn, type TrashPlace } from '../data/trash'
+import { settingsFrom } from '../data/settings'
 import { buttonLook } from './buttonLook'
 import { BrandedLoader } from './BrandedLoader'
 import { requestHeadingFocus, useHeadingFocus } from './focus'
@@ -68,15 +69,9 @@ function Message({ orgId, item, trashedIn }: { orgId?: string; item: string; tra
 }
 
 function OpenTrash({ orgId, place }: { orgId: string; place: TrashPlace }) {
-  if (place.trashOf === 'workspace')
-    return (
-      <Link to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: place.id }} className={buttonLook('main')}>
-        Open trash
-      </Link>
-    )
-  const search = place.trashOf === 'org settings' ? { org: orgId, level: 'org' as const } : { org: orgId, level: 'workspace' as const, id: place.id }
+  const search = place.trashOf === 'org' ? { org: orgId, level: 'org' as const } : settingsFrom(orgId, place.id)
   return (
-    <Link to="/settings/level" search={search} className={buttonLook('main')}>
+    <Link to="/settings/trash" search={search} className={buttonLook('main')}>
       Open trash
     </Link>
   )

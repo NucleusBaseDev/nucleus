@@ -5,11 +5,12 @@ import { getProjects, type MemberJSON, type ResourceKind, type Role, isNotFound 
 import { useOrg, useSession } from '../../data/queries'
 import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
-import { useHeadingFocus } from '../../ui/focus'
 import { NotFound } from '../../ui/NotFound'
 import { Select } from '../../ui/Select'
 import { NotLoaded } from './NotLoaded'
-import { useScreenTitle } from '../../ui/screenTitle'
+import { useSettingsPlace } from './settingsPlace'
+import { SettingsScreen } from './SettingsScreen'
+import { useUnsaved } from './unsaved'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
 import field from '../../ui/field.module.css'
@@ -37,19 +38,17 @@ type Level = { kind: ResourceKind; id: string; label: string; role: Role }
 
 /**
  * Members (EXPERIENCE Members; FR-8, FR-10, FR-12): pick a level you
- * administer, see who holds a role on it (and what they inherit from the
- * levels above), grant Admin, Editor or Read-only up to your own role, and
+ * administer (first the one the address names), see who holds a role on it
+ * (and what they inherit from the levels above), grant Admin, Editor or Read-only up to your own role, and
  * revoke. Grants inherit downward and only add access; a revoke applies on
  * that person's next request. Root never appears here. A
  * deactivated person keeps their roles, marked; they get no new ones.
  */
-export function MembersScreen({ orgId }: { orgId?: string }) {
-  const heading = useRef<HTMLHeadingElement>(null)
-  useHeadingFocus(heading)
+export function MembersScreen() {
+  const { orgId, search } = useSettingsPlace()
   const root = !!useSession().data?.user?.root
   const org = useOrg(orgId ?? '')
   const missing = !!orgId && isNotFound(org.error)
-  useScreenTitle(missing ? undefined : 'Members')
   const access = useAccess(root || !orgId ? undefined : orgId)
   const workspaces = org.data?.workspaces ?? []
   const projectLists = useQueries({
@@ -77,7 +76,7 @@ export function MembersScreen({ orgId }: { orgId?: string }) {
   })()
 
   const [chosen, setChosen] = useState<string>('')
-  const level = levels.find((l) => `${l.kind}:${l.id}` === chosen) ?? levels[0]
+  const level = levels.find((l) => `${l.kind}:${l.id}` === chosen) ?? levels.find((l) => l.kind === search.level && l.id === search.id) ?? levels[0]
   const selectId = useId()
 
   if (missing) return <NotFound />
@@ -99,13 +98,9 @@ export function MembersScreen({ orgId }: { orgId?: string }) {
     )
 
   return (
-    <section className={settingsScreen.settingsScreen} aria-labelledby="members-title" data-testid="members-screen">
-      <h1 className={settingsScreen.screenTitle} id="members-title" ref={heading} tabIndex={-1}>
-        Members
-      </h1>
-      <p className={settingsScreen.screenLead}>A role on a level covers everything inside it. Changes apply on each person’s next request.</p>
+    <SettingsScreen title="Members" lead="A role on a level covers everything inside it. Changes apply on each person’s next request." testId="members-screen">
       {body}
-    </section>
+    </SettingsScreen>
   )
 }
 
@@ -183,6 +178,7 @@ function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
   const root = !!useSession().data?.user?.root
   const id = useId()
   const [userId, setUserId] = useState('')
+  useUnsaved(!!userId)
   const [role, setRole] = useState<Role>('read_only')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

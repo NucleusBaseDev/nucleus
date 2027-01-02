@@ -129,22 +129,32 @@ func (a *adapter) addCatalogRenameTool(s *sdk.Server, k catalogKind) {
 }
 
 func (a *adapter) addCatalogDeleteTool(s *sdk.Server, k catalogKind) {
-	note := " Refused `in_use` (with the number of issues) while any issue uses it, and for a project's last " + k.title + "."
+	note := " With `moveTo`, all its issues, trashed ones too, move to that " + k.title + " in the same step, and each issue's history shows it. " +
+		"Without it, refused `in_use` while any issue uses it, with how many (`issues`) and how many of them are in the trash (`trashed`). " +
+		"Also refused for a project's last " + k.title + " (`last`)."
+	params := []param{orgIDParam, projectIDParam, k.idParam()}
 	switch k.kind {
 	case "status":
-		note += " A project also keeps at least one done status (`last_done`)."
+		note += " A project also keeps at least one done status (`last_done`). Moving to a done status ends the claims on the issues."
 	case "label":
 		note = " Issues that carry it lose it."
 	}
-	add(s, "project_"+k.kind+"_delete", "Delete a "+k.title, "Delete one of a project's "+k.title+"s."+note, changes,
-		[]param{orgIDParam, projectIDParam, k.idParam()},
+	if k.kind != "label" {
+		params = append(params, text("moveTo", "the id of another "+k.title+" of the project, from issue_list, that takes its issues"))
+	}
+	add(s, "project_"+k.kind+"_delete", "Delete a "+k.title, "Delete one of a project's "+k.title+"s."+note, changes, params,
 		func(ctx context.Context, c call, in struct {
 			at
 			StatusID string `json:"statusId"`
 			TypeID   string `json:"typeId"`
 			LabelID  string `json:"labelId"`
+			MoveTo   string `json:"moveTo"`
 		}) (any, error) {
-			return a.catalogCommand(ctx, c, k.del, in.at, map[string]any{k.kind + "Id": in.StatusID + in.TypeID + in.LabelID})
+			payload := map[string]any{k.kind + "Id": in.StatusID + in.TypeID + in.LabelID}
+			if in.MoveTo != "" {
+				payload["moveTo"] = in.MoveTo
+			}
+			return a.catalogCommand(ctx, c, k.del, in.at, payload)
 		})
 }
 

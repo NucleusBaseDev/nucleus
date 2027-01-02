@@ -5,6 +5,11 @@ import { createQueryClient, sessionQuery } from '../../data/queries'
 import { singleKeyShortcutsKey } from '../../data/preferences'
 import { AccessibilityScreen } from './AccessibilityScreen'
 
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...await original<object>(),
+  useRouterState: ({ select }: { select: (s: object) => unknown }) => select({ location: { pathname: '/settings/accessibility' } }),
+}))
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function setup(fetcher: (url: string, init?: RequestInit) => Promise<Response>) {

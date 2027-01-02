@@ -2,7 +2,6 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { useCan } from '../../data/access'
 import { useKbContext } from '../../data/kbContext'
 import { useKbTree } from '../../data/kbHooks'
-import { useSession } from '../../data/queries'
 import { requestHeadingFocus } from '../../ui/focus'
 import { Lockup } from '../../ui/Logo'
 import { ProjectList } from '../issues'
@@ -17,7 +16,6 @@ import styles from './KbRail.module.css'
 /** The floating rail (DESIGN Frame & navigation): left-aligned lockup (a link to Today), the context row, the nav rows, Projects, Knowledge with the tree, footer. */
 export function KbRail() {
   const { orgId, ws } = useKbContext()
-  const root = useSession().data?.user?.root
   // Knowledge shows only to those who may read it (a project-only grant does not reach it).
   const canRead = useCan(orgId, { workspaceId: ws.id, kbId: ws.kbId }, 'read_only')
   const { model } = useKbTree(orgId, ws.kbEnabled && canRead ? ws.id : undefined)
@@ -35,7 +33,7 @@ export function KbRail() {
         <ContextSwitcher />
       </div>
 
-      <RailNav onToday={onToday} todayCount={todayCount} root={!!root} />
+      <RailNav onToday={onToday} todayCount={todayCount} />
 
       {/* Projects and Knowledge scroll together, the rest of the rail stays put. */}
       <div className={styles.railScroll} data-testid="rail-scroll">

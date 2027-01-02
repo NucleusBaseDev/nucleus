@@ -3,35 +3,32 @@ import { DropdownMenu } from 'radix-ui'
 import { useRef, useState } from 'react'
 import { useCan } from '../../data/access'
 import { useKbContext } from '../../data/kbContext'
-import { useSession } from '../../data/queries'
+import { classes } from '../../ui/classes'
 import { keepMovedFocus } from '../../ui/focus'
-import { CheckIcon, SearchIcon, UpDownIcon } from '../../ui/icons'
+import { PlusIcon, SearchIcon, UpDownIcon } from '../../ui/icons'
 import { NewWorkspaceDialog } from './workspaces/NewWorkspaceDialog'
-import { useWorkspaceGroups } from './workspaces/useWorkspaceGroups'
+import { PlaceName } from './workspaces/PlaceName'
 import { WorkspaceTile } from './workspaces/WorkspaceTile'
 import menu from '../../ui/menu.module.css'
 import srOnly from '../../ui/srOnly.module.css'
+import entry from './workspaces/placeEntry.module.css'
 import styles from './WorkspaceMenu.module.css'
 
 /**
  * The rail's context row and switcher (EXPERIENCE Context switcher):
  * the workspace tile, the organization over the workspace name,
  * and an up-and-down chevron. Its menu finds a workspace by name and lists
- * the workspaces of every organization the user belongs to, grouped under
- * their organization, the current one checked; then "New workspace"
- * (organization admins) and "New organization" (create-organization
- * permission, FR-11). Choosing a workspace opens its Today.
+ * those of this organization, the current one checked; then "New workspace" for
+ * organization admins. Choosing a workspace opens its Today. Organizations
+ * switch in the avatar menu (FEN-295).
  */
 export function ContextSwitcher() {
   const { orgId, org, ws } = useKbContext()
   const admin = useCan(orgId, {}, 'admin')
-  const session = useSession()
-  // Root and holders of the create-organization permission (FR-11).
-  const createsOrgs = !!(session.data?.user?.root || session.data?.user?.createsOrgs)
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const needle = filter.trim().toLowerCase()
-  const groups = useWorkspaceGroups(open, needle)
+  const found = org.workspaces.filter((w) => w.name.toLowerCase().includes(needle))
   const [creating, setCreating] = useState(false)
   const after = useRef<(() => void) | null>(null)
   const find = useRef<HTMLInputElement>(null)
@@ -114,43 +111,22 @@ export function ContextSwitcher() {
                 }
               }}
             >
-              {groups.map((g) => (
-                <DropdownMenu.Group key={g.id} aria-label={g.name}>
-                  <DropdownMenu.Label className={menu.menuLabel} aria-hidden="true">{g.name}</DropdownMenu.Label>
-                  {g.loading && <p className={styles.listNote}>Loading…</p>}
-                  {g.failed && <p className={styles.listNote} role="status">Couldn't load workspaces</p>}
-                  {g.workspaces.map((w) => (
-                    <DropdownMenu.Item key={w.id} className={`${menu.menuItem} ${styles.workspaceItem}`} onPointerLeave={(e) => e.preventDefault()} asChild>
-                      <Link to="/o/$orgId/w/$wsId/today" params={{ orgId: g.id, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}
-                        aria-label={g.id === orgId ? w.name : `${w.name} in ${g.name}`}>
-                        <WorkspaceTile id={w.id} name={w.name} />
-                        <span className={styles.name}>{w.name}</span>
-                        {w.id === ws.id && (
-                          <span className={styles.check}>
-                            <CheckIcon size={15} />
-                          </span>
-                        )}
-                      </Link>
-                    </DropdownMenu.Item>
-                  ))}
-                </DropdownMenu.Group>
+              {found.map((w) => (
+                <DropdownMenu.Item key={w.id} className={classes(menu.menuItem, entry.placeEntry)} onPointerLeave={(e) => e.preventDefault()} asChild>
+                  <Link to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}>
+                    <PlaceName id={w.id} name={w.name} current={w.id === ws.id} />
+                  </Link>
+                </DropdownMenu.Item>
               ))}
-              {needle && !groups.length && <p className={styles.listNote} role="status">No workspace matches “{filter.trim()}”</p>}
+              {needle && !found.length && <p className={styles.listNote} role="status">No workspace matches “{filter.trim()}”</p>}
             </div>
-            {(admin || createsOrgs) && <DropdownMenu.Separator className={menu.separator} />}
             {admin && (
-              <DropdownMenu.Item className={menu.menuItem} onPointerLeave={(e) => e.preventDefault()} data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
-                <WorkspaceTile id="" name="" dashed />
-                <span className={styles.name}>New workspace</span>
-              </DropdownMenu.Item>
-            )}
-            {createsOrgs && (
-              <DropdownMenu.Item className={menu.menuItem} onPointerLeave={(e) => e.preventDefault()} asChild>
-                <Link to="/new-org" data-testid="new-org">
-                  <WorkspaceTile id="" name="" dashed />
-                  <span className={styles.name}>New organization</span>
-                </Link>
-              </DropdownMenu.Item>
+              <>
+                <DropdownMenu.Separator className={menu.separator} />
+                <DropdownMenu.Item className={menu.menuItem} onPointerLeave={(e) => e.preventDefault()} data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
+                  <PlusIcon size={16} /> New workspace
+                </DropdownMenu.Item>
+              </>
             )}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

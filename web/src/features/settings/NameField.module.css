@@ -1,0 +1,43 @@
+/* A name edited in place reads as text until the pointer or the focus is on it. Two classes, to win over the field's box. */
+.name:is(input) {
+  background: transparent;
+  border-color: transparent;
+  flex: 1 1 100px;
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
+  margin: 0;
+  min-width: 0;
+  padding: 0 var(--space-6);
+  text-overflow: ellipsis;
+  width: 0;
+}
+
+@media (hover: hover) {
+  .name:is(input):hover {
+    border-color: var(--control-border);
+  }
+}
+
+.name:is(input):focus {
+  background: var(--box);
+  border-color: var(--accent-text);
+}
+
+.name:is(input)[aria-invalid='true'] {
+  background: var(--box);
+  border-color: var(--danger);
+}
+
+/* A line of its own, below everything else in the row. */
+.problem {
+  flex-basis: 100%;
+  margin: 0;
+  order: 1;
+  padding-bottom: var(--space-8);
+}
+
+@media (forced-colors: active) {
+  .name:is(input) {
+    border-color: ButtonBorder;
+  }
+}
